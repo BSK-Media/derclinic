@@ -5,6 +5,8 @@ i migracje w `prisma/migrations`.
 
 ## 2026-12-02
 ### Zmieniono
+- Kalendarz: imię i nazwisko pacjenta w pierwszej linii kafelka wizyty (widoczne także przy krótkich wizytach), a wizyta opłacona w całości ma zielony znaczek ✓ (widok tygodnia, dnia, telefonu i lista dnia w miesiącu).
+- Szczegóły specjalisty: gdy wizyty z okresu liczone są różnymi procentami (zmiana w historii), kafelek wynagrodzenia to opisuje zamiast pokazywać sam bieżący procent.
 - Recepcja zarządza wynagrodzeniami i rozlicza pracowników: widzi zakładkę „Specjaliści” i „Rozliczenia Specjalistów” z liczbą zabiegów i wynagrodzeniami, może zmieniać procent ogólny i wyjątki od zabiegów oraz wpisywać rozliczenie niestandardowe (liczba zabiegów, wynagrodzenie). Nie widzi przychodu, kosztów materiałów ani zysku kliniki (także w odpowiedziach API). Edycja profili, kont, magazynów, lokalizacji i uprawnień pozostaje u administratora i managera.
 
 ## 2026-11-17

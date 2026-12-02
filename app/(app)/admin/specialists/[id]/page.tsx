@@ -343,7 +343,9 @@ export default function SpecialistDetailPage() {
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
                     {stats
-                      ? `${stats.percent}% × (przychód − materiały)`
+                      ? (data?.appointments ?? []).some((a: any) => a.status === "COMPLETED" && a.percent !== stats.percent)
+                        ? `liczone procentem z dnia wizyty (obecny: ${stats.percent}%)`
+                        : `${stats.percent}% × (przychód − materiały)`
                       : "% × (przychód − materiały)"}
                   </div>
                 </Card>

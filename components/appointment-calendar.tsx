@@ -14,8 +14,12 @@ export type CalendarAppointment = {
   customServiceName?: string | null;
   isReservation?: boolean;
   patient: { name: string };
+  priceFinal?: number | null;
+  priceEstimate?: number | null;
+  payments?: { amount: number }[];
   service: {
     name: string;
+    price?: number | null;
     category?: string | null;
     categoryColor?: string | null;
   };
@@ -23,6 +27,25 @@ export type CalendarAppointment = {
 };
 
 type CalendarViewMode = "day" | "week" | "month";
+
+/** Wizyta rozliczona: suma płatności pokrywa należność (cena końcowa, a w jej braku cena usługi). */
+function isPaid(appointment: CalendarAppointment) {
+  if (appointment.isReservation || !appointment.payments?.length) return false;
+  const due = appointment.priceFinal ?? appointment.service.price ?? appointment.priceEstimate ?? 0;
+  return due > 0 && appointment.payments.reduce((sum, payment) => sum + payment.amount, 0) >= due;
+}
+
+function PaidMark() {
+  return (
+    <span
+      className="mr-1 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-emerald-600 align-[-2px] text-[9px] font-bold leading-none text-white"
+      title="Wizyta rozliczona (opłacona w całości)"
+      aria-label="Wizyta opłacona"
+    >
+      ✓
+    </span>
+  );
+}
 
 export type CalendarSpecialist = {
   id: string;
@@ -894,12 +917,15 @@ export function AppointmentCalendar({
                             ×
                           </button>
                         ) : null}
-                        <div className="font-semibold">{timeLabel}</div>
+                        <div className="truncate font-semibold">
+                          {isPaid(a) ? <PaidMark /> : null}
+                          {a.isReservation ? "REZERWACJA" : a.patient.name}
+                        </div>
                         <div className="truncate font-medium">
                           {a.customServiceName || a.service.name}
                         </div>
                         <div className="truncate">
-                          {a.patient.name}
+                          {timeLabel}
                           {showSpecialist && a.specialist
                             ? ` • ${a.specialist.name}`
                             : ""}
@@ -1273,18 +1299,17 @@ export function AppointmentCalendar({
                             ×
                           </span>
                         ) : null}
-                        <div className="font-semibold">{time}</div>
                         <div className="truncate font-semibold">
-                          {appointment.isReservation
-                            ? "REZERWACJA"
-                            : appointment.customServiceName ||
-                              appointment.service.name}
+                          {isPaid(appointment) ? <PaidMark /> : null}
+                          {appointment.isReservation ? "REZERWACJA" : appointment.patient.name}
                         </div>
                         {!appointment.isReservation ? (
-                          <div className="truncate">
-                            {appointment.patient.name}
+                          <div className="truncate font-medium">
+                            {appointment.customServiceName ||
+                              appointment.service.name}
                           </div>
                         ) : null}
+                        <div className="truncate">{time}</div>
                         {onMoveAppointment ? (
                           <span
                             role="slider"
@@ -1467,12 +1492,12 @@ export function AppointmentCalendar({
                     ×
                   </span>
                 ) : null}
-                <div className="font-semibold">
-                  {timeLabel} •{" "}
-                  {appointment.customServiceName || appointment.service.name}
+                <div className="truncate font-semibold">
+                  {isPaid(appointment) ? <PaidMark /> : null}
+                  {timeLabel} • {appointment.isReservation ? "REZERWACJA" : appointment.patient.name}
                 </div>
                 <div className="mt-0.5 truncate">
-                  {appointment.patient.name}
+                  {appointment.customServiceName || appointment.service.name}
                   {showSpecialist && appointment.specialist
                     ? ` • ${appointment.specialist.name}`
                     : ""}
@@ -1517,6 +1542,7 @@ export function AppointmentCalendar({
                   <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[effective] ?? "bg-zinc-400"}`} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold">
+                      {isPaid(a) ? <PaidMark /> : null}
                       {time(a.startsAt)}–{time(a.endsAt)} · {a.isReservation ? "Blokada terminu" : a.patient.name}
                     </span>
                     <span className="block truncate text-sm text-zinc-600 dark:text-zinc-300">
