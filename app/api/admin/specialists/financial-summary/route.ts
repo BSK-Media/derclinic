@@ -118,6 +118,7 @@ export async function GET(req: Request) {
     range: period.range,
     start: period.start,
     end: period.end,
-    rows,
+    // Recepcja widzi wynagrodzenia, bez przychodu i kosztów kliniki.
+    rows: user!.role === "RECEPTION" ? rows.map(({ revenue: _revenue, materialCost: _materialCost, ...row }) => row) : rows,
   });
 }

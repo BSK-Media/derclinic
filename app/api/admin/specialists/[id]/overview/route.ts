@@ -108,6 +108,9 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
   const payout = totals.payout;
   const profit = revenue - materialCost - payout;
 
+  // Recepcja rozlicza pracowników, ale nie widzi wyników kliniki: dostaje tylko wynagrodzenia (bez przychodu, kosztów i zysku).
+  const hideClinic = user!.role === "RECEPTION";
+
   return NextResponse.json({
     ok: true,
     range,
@@ -125,12 +128,15 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
       appointmentsTotal: rows.length,
       appointmentsCompleted: totals.count,
       overriddenMonths: totals.overriddenMonths,
-      revenue,
-      materialCost,
+      ...(hideClinic ? {} : { revenue, materialCost, profit }),
       payout,
-      profit,
       percent,
     },
-    appointments: rows,
+    appointments: hideClinic
+      ? rows.map(({ revenue: _revenue, materialCost: _materialCost, base: _base, materials, ...row }) => ({
+          ...row,
+          materials: materials.map(({ cost: _cost, ...material }) => material),
+        }))
+      : rows,
   });
 }

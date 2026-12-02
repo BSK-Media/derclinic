@@ -1,16 +1,16 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { requireAuth, requireStrictRole } from "@/lib/api-helpers";
+import { requireAuth, requireStrictRole, scopedLocationWhere } from "@/lib/api-helpers";
 import { logAudit } from "@/lib/audit";
 import { recordPercentChange } from "@/lib/percent-history";
 
 // Zabiegi przypisane do specjalisty z jego procentem: ogólnym (User.payoutPercent) albo wyjątkiem
 // dla konkretnego zabiegu (SpecialistServicePercent), który nadpisuje procent ogólny.
 
-async function ensureSpecialist(id: string) {
+async function ensureSpecialist(id: string, scope: { locationId?: string }) {
   return prisma.user.findFirst({
-    where: { id, role: "SPECIALIST" },
+    where: { id, role: "SPECIALIST", ...scope },
     select: { id: true, name: true, payoutPercent: true },
   });
 }
@@ -19,10 +19,10 @@ export async function GET(_req: Request, props: { params: Promise<{ id: string }
   const params = await props.params;
   const { user, error } = await requireAuth();
   if (error) return error;
-  const deny = requireStrictRole(user!.role, ["ADMIN", "MANAGER"]);
+  const deny = requireStrictRole(user!.role, ["ADMIN", "MANAGER", "RECEPTION"]);
   if (deny) return deny;
 
-  const specialist = await ensureSpecialist(params.id);
+  const specialist = await ensureSpecialist(params.id, scopedLocationWhere(user!));
   if (!specialist) return NextResponse.json({ ok: false, message: "Nie znaleziono specjalisty" }, { status: 404 });
 
   const [services, overrides] = await Promise.all([
@@ -61,7 +61,7 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
   const params = await props.params;
   const { user, error } = await requireAuth();
   if (error) return error;
-  const deny = requireStrictRole(user!.role, ["ADMIN", "MANAGER"]);
+  const deny = requireStrictRole(user!.role, ["ADMIN", "MANAGER", "RECEPTION"]);
   if (deny) return deny;
 
   const parsed = PutSchema.safeParse(await req.json().catch(() => null));
@@ -70,7 +70,7 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
   }
   const { serviceId, percent } = parsed.data;
 
-  const specialist = await ensureSpecialist(params.id);
+  const specialist = await ensureSpecialist(params.id, scopedLocationWhere(user!));
   if (!specialist) return NextResponse.json({ ok: false, message: "Nie znaleziono specjalisty" }, { status: 404 });
 
   // Wyjątek tylko dla zabiegu faktycznie przypisanego do specjalisty.

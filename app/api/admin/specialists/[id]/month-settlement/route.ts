@@ -11,7 +11,7 @@ import { isMonthKey, warsawMonthRange } from "@/lib/specialist-overrides";
 
 export const dynamic = "force-dynamic";
 
-// Rozliczenie niestandardowe specjalisty za miesiąc — tylko administrator. Zwraca wartości standardowe (policzone z wizyt)
+// Rozliczenie niestandardowe specjalisty za miesiąc — administrator i recepcja (recepcja bez przychodu i kosztów kliniki). Zwraca wartości standardowe (policzone z wizyt)
 // i zapisane nadpisanie, żeby można je było porównać i poprawić.
 async function standardFigures(specialistId: string, month: string, scope: { locationId?: string }) {
   const { start, end } = warsawMonthRange(month);
@@ -54,7 +54,7 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
   const params = await props.params;
   const { user, error } = await requireAuth();
   if (error) return error;
-  const deny = requireStrictRole(user!.role, ["ADMIN"]);
+  const deny = requireStrictRole(user!.role, ["ADMIN", "RECEPTION"]);
   if (deny) return deny;
 
   const month = new URL(req.url).searchParams.get("month") ?? "";
@@ -71,15 +71,17 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
     }),
   ]);
 
+  const hideClinic = user!.role === "RECEPTION";
+
   return NextResponse.json({
     ok: true,
     month,
-    standard,
+    standard: hideClinic ? { appointments: standard.appointments, payout: standard.payout } : standard,
     override: override
       ? {
           appointments: override.appointments,
-          revenue: override.revenue,
-          materialCost: override.materialCost,
+          revenue: hideClinic ? null : override.revenue,
+          materialCost: hideClinic ? null : override.materialCost,
           payout: override.payout,
           note: override.note,
           updatedAt: override.updatedAt.toISOString(),
@@ -104,18 +106,19 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
   const params = await props.params;
   const { user, error } = await requireAuth();
   if (error) return error;
-  const deny = requireStrictRole(user!.role, ["ADMIN"]);
+  const deny = requireStrictRole(user!.role, ["ADMIN", "RECEPTION"]);
   if (deny) return deny;
 
   const parsed = PutSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success || !isMonthKey(parsed.data.month)) {
     return NextResponse.json({ ok: false, message: "Niepoprawne dane" }, { status: 400 });
   }
-  const d = parsed.data;
+  let d = parsed.data;
   const specialist = await prisma.user.findFirst({ where: { id: params.id, ...scopedLocationWhere(user!) }, select: { id: true, name: true } });
   if (!specialist) return NextResponse.json({ ok: false, message: "Nie znaleziono pracownika" }, { status: 404 });
 
   const before = await prisma.specialistMonthSettlement.findUnique({ where: { specialistId_month: { specialistId: specialist.id, month: d.month } } });
+  if (user!.role === "RECEPTION") d = { ...d, revenue: before?.revenue ?? null, materialCost: before?.materialCost ?? null };
   const empty = d.appointments === null && d.revenue === null && d.materialCost === null && d.payout === null;
 
   if (empty) {

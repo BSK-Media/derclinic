@@ -74,8 +74,11 @@ export default function SpecialistDetailPage() {
   const [to, setTo] = React.useState(() => toDateInput(now));
   const customRangeInvalid = range === "custom" && (!from || !to || from > to);
   const { user } = useAuth();
-  // Kwoty rozliczenia widzi administrator, manager i recepcja; ustawienia pracownika (procenty, magazyny…) tylko administrator i manager.
-  const canSeeFinance = isAdminLike(user?.role) || user?.role === "RECEPTION";
+  // Wyniki kliniki (przychód, koszty, zysk) widzi administrator i manager. Recepcja rozlicza pracowników: widzi wynagrodzenia
+  // i może zmieniać procenty oraz rozliczenie niestandardowe.
+  const canSeeClinic = isAdminLike(user?.role);
+  const canManagePay = canSeeClinic || user?.role === "RECEPTION";
+  const canCustomSettle = user?.role === "ADMIN" || user?.role === "RECEPTION";
 
   const overviewQuery = React.useMemo(() => {
     const params = new URLSearchParams({ range });
@@ -214,7 +217,7 @@ export default function SpecialistDetailPage() {
         >
           Grafik
         </button>
-        {user?.role === "ADMIN" ? (
+        {canCustomSettle ? (
           <button
             type="button"
             onClick={() => setTab("custom")}
@@ -230,8 +233,8 @@ export default function SpecialistDetailPage() {
         ) : null}
       </div>
 
-      {tab === "custom" && user?.role === "ADMIN" ? (
-        <SpecialistMonthSettlement specialistId={id} />
+      {tab === "custom" && canCustomSettle ? (
+        <SpecialistMonthSettlement specialistId={id} payoutOnly={user?.role === "RECEPTION"} />
       ) : tab === "schedule" ? (
         <SpecialistSchedule specialistId={id} />
       ) : (
@@ -303,7 +306,7 @@ export default function SpecialistDetailPage() {
           {/* Statystyki (z wizyt zakończonych) */}
           <div
             className={
-              "grid gap-4 md:grid-cols-2 " + (canSeeFinance ? "xl:grid-cols-5" : "xl:grid-cols-2")
+              "grid gap-4 md:grid-cols-2 " + (canSeeClinic ? "xl:grid-cols-5" : "xl:grid-cols-2")
             }
           >
             <Card className="p-4">
@@ -315,8 +318,10 @@ export default function SpecialistDetailPage() {
                 wszystkie w okresie: {stats?.appointmentsTotal ?? "—"}
               </div>
             </Card>
-            {canSeeFinance ? (
+            {canManagePay ? (
               <>
+                {canSeeClinic ? (
+                <>
                 <Card className="p-4">
                   <div className="text-sm text-slate-500">Przychód dla kliniki</div>
                   <div className="mt-2 text-3xl font-semibold">
@@ -329,6 +334,8 @@ export default function SpecialistDetailPage() {
                     {stats ? formatPLNFromGrosze(stats.materialCost) : "—"}
                   </div>
                 </Card>
+                </>
+                ) : null}
                 <Card className="p-4">
                   <div className="text-sm text-slate-500">Wynagrodzenie pracownika</div>
                   <div className="mt-2 text-3xl font-semibold">
@@ -340,6 +347,7 @@ export default function SpecialistDetailPage() {
                       : "% × (przychód − materiały)"}
                   </div>
                 </Card>
+                {canSeeClinic ? (
                 <Card className="p-4">
                   <div className="text-sm text-slate-500">Zysk kliniki</div>
                   <div className="mt-2 text-3xl font-semibold">
@@ -349,6 +357,7 @@ export default function SpecialistDetailPage() {
                     przychód − materiały − wynagrodzenie
                   </div>
                 </Card>
+                ) : null}
               </>
             ) : null}
           </div>
@@ -364,6 +373,11 @@ export default function SpecialistDetailPage() {
                 assignedLocationId={specialist?.assignedLocation?.id}
                 onSaved={() => mutate()}
               />
+            </>
+          ) : null}
+
+          {canManagePay ? (
+            <>
               <PayoutPercentSection
                 specialistId={id}
                 percent={stats?.percent}
@@ -378,7 +392,7 @@ export default function SpecialistDetailPage() {
             <div className="border-b p-4">
               <div className="font-medium">Historia wizyt</div>
               <div className="mt-1 text-xs text-slate-500">
-                {canSeeFinance
+                {canSeeClinic
                   ? "Kwoty: przychód (cena wizyty), materiały (zużyte produkty × ich cena sprzedaży), wypłata = (przychód − materiały) × procent pracownika. Do statystyk i wypłaty liczą się tylko wizyty zakończone i zaakceptowane."
                   : "Do statystyk liczą się tylko wizyty zakończone i zaakceptowane."}
               </div>
@@ -610,7 +624,13 @@ export default function SpecialistDetailPage() {
                       ) : null}
                     </div>
 
-                    {canSeeFinance ? (
+                    {!canSeeClinic && canManagePay ? (
+                      <div className="mt-3 flex items-center justify-between rounded-xl border border-slate-200 p-3 text-sm dark:border-white">
+                        <span className="text-slate-500">Wypłata</span>
+                        <span className="font-semibold tabular-nums">{formatPLNFromGrosze(a.payout)}</span>
+                      </div>
+                    ) : null}
+                    {canSeeClinic ? (
                       <div className="relative mt-3 grid grid-cols-2 overflow-hidden rounded-xl border border-slate-200 text-sm dark:border-white">
                         <span
                           aria-hidden="true"
@@ -659,28 +679,28 @@ export default function SpecialistDetailPage() {
                     <th className="p-3">Pacjent</th>
                     <th className="p-3">Zabieg</th>
                     <th className="p-3">Status</th>
-                    {canSeeFinance ? (
+                    {canSeeClinic ? (
                       <>
                         <th className="p-3 text-right">Przychód</th>
                         <th className="p-3 text-right">Materiały</th>
                         <th className="p-3 text-right">Baza (przychód − materiały)</th>
-                        <th className="p-3 text-right">Wypłata</th>
                       </>
                     ) : null}
+                    {canManagePay ? <th className="p-3 text-right">Wypłata</th> : null}
                     <th className="w-32 p-3 text-right">Akcje</th>
                   </tr>
                 </thead>
                 <tbody>
                   {isLoading && (
                     <tr>
-                      <td className="p-4 text-slate-500" colSpan={canSeeFinance ? 9 : 5}>
+                      <td className="p-4 text-slate-500" colSpan={canSeeClinic ? 9 : canManagePay ? 6 : 5}>
                         Ładowanie...
                       </td>
                     </tr>
                   )}
                   {!isLoading && appointments.length === 0 && (
                     <tr>
-                      <td className="p-4 text-slate-500" colSpan={canSeeFinance ? 9 : 5}>
+                      <td className="p-4 text-slate-500" colSpan={canSeeClinic ? 9 : canManagePay ? 6 : 5}>
                         Brak wizyt w wybranym okresie.
                       </td>
                     </tr>
@@ -713,7 +733,7 @@ export default function SpecialistDetailPage() {
                           <div className="mt-1 text-xs text-red-600">odrzucona</div>
                         ) : null}
                       </td>
-                      {canSeeFinance ? (
+                      {canSeeClinic ? (
                         <>
                           <td className="p-3 text-right tabular-nums">
                             {formatPLNFromGrosze(a.revenue)}
@@ -724,10 +744,10 @@ export default function SpecialistDetailPage() {
                           <td className="p-3 text-right tabular-nums">
                             {formatPLNFromGrosze(a.base)}
                           </td>
-                          <td className="p-3 text-right font-medium tabular-nums">
-                            {formatPLNFromGrosze(a.payout)}
-                          </td>
                         </>
+                      ) : null}
+                      {canManagePay ? (
+                        <td className="p-3 text-right font-medium tabular-nums">{formatPLNFromGrosze(a.payout)}</td>
                       ) : null}
                       <td className="p-3">
                         <div className="flex items-center justify-end gap-1">
@@ -1245,8 +1265,8 @@ function PayoutPercentSection({
     }
     setSaving(true);
     try {
-      const res = await fetch(`/api/admin/users/${specialistId}`, {
-        method: "PATCH",
+      const res = await fetch(`/api/admin/specialists/${specialistId}/payout-percent`, {
+        method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ payoutPercent: n }),
       });

@@ -5,7 +5,7 @@ i migracje w `prisma/migrations`.
 
 ## 2026-12-02
 ### Zmieniono
-- Recepcja ma dostęp do zakładki „Specjaliści”: listy, szczegółów z kwotami (przychód, materiały, wynagrodzenie, zysk) i „Rozliczeń Specjalistów” — tylko do odczytu. Edycja profili, kont, procentów, stawek, magazynów i rozliczenie niestandardowe pozostają u administratora i managera (niestandardowe tylko u administratora); zapis tych ustawień przez API jest dla recepcji zablokowany.
+- Recepcja zarządza wynagrodzeniami i rozlicza pracowników: widzi zakładkę „Specjaliści” i „Rozliczenia Specjalistów” z liczbą zabiegów i wynagrodzeniami, może zmieniać procent ogólny i wyjątki od zabiegów oraz wpisywać rozliczenie niestandardowe (liczba zabiegów, wynagrodzenie). Nie widzi przychodu, kosztów materiałów ani zysku kliniki (także w odpowiedziach API). Edycja profili, kont, magazynów, lokalizacji i uprawnień pozostaje u administratora i managera.
 
 ## 2026-11-17
 ### Zmieniono

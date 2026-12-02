@@ -27,9 +27,9 @@ function currentMonth() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
 }
 
-// Rozliczenie niestandardowe specjalisty za miesiąc (tylko administrator): ręcznie wpisane wartości zastępują policzone z wizyt
+// Rozliczenie niestandardowe specjalisty za miesiąc (administrator i recepcja): ręcznie wpisane wartości zastępują policzone z wizyt
 // w rozliczeniach, podsumowaniu finansowym, szczegółach pracownika i analityce. Wizyty, ceny i płatności zostają bez zmian.
-export function SpecialistMonthSettlement({ specialistId }: { specialistId: string }) {
+export function SpecialistMonthSettlement({ specialistId, payoutOnly }: { specialistId: string; payoutOnly?: boolean }) {
   const [month, setMonth] = React.useState(currentMonth);
   const { data, mutate, isLoading } = useSWR<{ ok: boolean; message?: string; standard: Figures; override: Override | null }>(
     month ? `/api/admin/specialists/${specialistId}/month-settlement?month=${month}` : null,
@@ -62,6 +62,7 @@ export function SpecialistMonthSettlement({ specialistId }: { specialistId: stri
           month={month}
           standard={data.standard}
           override={data.override}
+          payoutOnly={payoutOnly}
           onSaved={() => void mutate()}
         />
       ) : null}
@@ -74,12 +75,14 @@ function SettlementForm({
   month,
   standard,
   override,
+  payoutOnly,
   onSaved,
 }: {
   specialistId: string;
   month: string;
   standard: Figures;
   override: Override | null;
+  payoutOnly?: boolean;
   onSaved: () => void;
 }) {
   const [count, setCount] = React.useState(override?.appointments === null || override === null ? "" : String(override.appointments));
@@ -126,8 +129,13 @@ function SettlementForm({
 
   const rows: { label: string; standard: string; value: string; set: (v: string) => void; hint?: string }[] = [
     { label: "Liczba zabiegów", standard: String(standard.appointments), value: count, set: (v) => setCount(v.replace(/\D/g, "")) },
-    { label: "Przychód (zł)", standard: formatPLNFromGrosze(standard.revenue), value: revenue, set: setRevenue },
-    { label: "Koszt materiałów (zł)", standard: formatPLNFromGrosze(standard.materialCost), value: cost, set: setCost },
+    // Recepcja nie widzi przychodu i kosztów kliniki.
+    ...(payoutOnly
+      ? []
+      : [
+          { label: "Przychód (zł)", standard: formatPLNFromGrosze(standard.revenue), value: revenue, set: setRevenue },
+          { label: "Koszt materiałów (zł)", standard: formatPLNFromGrosze(standard.materialCost), value: cost, set: setCost },
+        ]),
     { label: "Wynagrodzenie specjalisty (zł)", standard: formatPLNFromGrosze(standard.payout), value: payout, set: setPayout },
   ];
 

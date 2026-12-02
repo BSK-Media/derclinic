@@ -472,7 +472,7 @@ export default function SpecialistsPage() {
       ) : activeTab === "accounts" ? (
         <StaffAccountsManager />
       ) : (
-        <SpecialistFinancialSettlements />
+        <SpecialistFinancialSettlements payoutOnly={!isAdmin} />
       )}
 
       <EditSpecialistDialog
@@ -494,7 +494,8 @@ function toDateInput(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
-function SpecialistFinancialSettlements() {
+// payoutOnly: recepcja widzi liczbę zabiegów i wynagrodzenia, bez przychodu i kosztów kliniki.
+function SpecialistFinancialSettlements({ payoutOnly }: { payoutOnly: boolean }) {
   const now = React.useMemo(() => new Date(), []);
   const [range, setRange] = React.useState<FinancialRange>("month");
   const [hideZero, setHideZero] = React.useState(true);
@@ -523,8 +524,8 @@ function SpecialistFinancialSettlements() {
     () =>
       rows.reduce(
         (sum, row) => ({
-          revenue: sum.revenue + row.revenue,
-          materialCost: sum.materialCost + row.materialCost,
+          revenue: sum.revenue + (row.revenue ?? 0),
+          materialCost: sum.materialCost + (row.materialCost ?? 0),
           appointmentsCount: sum.appointmentsCount + row.appointmentsCount,
           payout: sum.payout + row.payout,
         }),
@@ -534,14 +535,14 @@ function SpecialistFinancialSettlements() {
   );
   const mobileRows = React.useMemo(() => {
     const filtered = hideZero
-      ? rows.filter((row) => row.revenue !== 0 || row.materialCost !== 0 || row.appointmentsCount !== 0 || row.payout !== 0)
+      ? rows.filter((row) => (row.revenue ?? 0) !== 0 || (row.materialCost ?? 0) !== 0 || row.appointmentsCount !== 0 || row.payout !== 0)
       : rows;
     return [...filtered].sort((first, second) => {
       if (mobileSort === "name") return first.name.localeCompare(second.name, "pl", { sensitivity: "base" });
-      if (mobileSort === "payout") return second.payout - first.payout;
+      if (mobileSort === "payout" || payoutOnly) return second.payout - first.payout;
       return second.revenue - first.revenue;
     });
-  }, [hideZero, mobileSort, rows]);
+  }, [hideZero, mobileSort, payoutOnly, rows]);
 
   const ranges: Array<{ key: FinancialRange; label: string }> = [
     { key: "today", label: "Dziś" },
@@ -605,14 +606,18 @@ function SpecialistFinancialSettlements() {
         <div>
           <h2 className="font-semibold">Podsumowanie</h2>
           <div className="mt-3 grid grid-cols-2 gap-3">
-            <Card className="p-4">
-              <div className="text-xs text-slate-500">Przychód</div>
-              <div className="mt-1 break-words text-lg font-semibold tabular-nums">{formatPLNFromGrosze(totals.revenue)}</div>
-            </Card>
-            <Card className="p-4">
-              <div className="text-xs text-slate-500">Koszt preparatów</div>
-              <div className="mt-1 break-words text-lg font-semibold tabular-nums">{formatPLNFromGrosze(totals.materialCost)}</div>
-            </Card>
+            {payoutOnly ? null : (
+              <>
+                <Card className="p-4">
+                  <div className="text-xs text-slate-500">Przychód</div>
+                  <div className="mt-1 break-words text-lg font-semibold tabular-nums">{formatPLNFromGrosze(totals.revenue)}</div>
+                </Card>
+                <Card className="p-4">
+                  <div className="text-xs text-slate-500">Koszt preparatów</div>
+                  <div className="mt-1 break-words text-lg font-semibold tabular-nums">{formatPLNFromGrosze(totals.materialCost)}</div>
+                </Card>
+              </>
+            )}
             <Card className="p-4">
               <div className="text-xs text-slate-500">Zabiegi</div>
               <div className="mt-1 text-lg font-semibold tabular-nums">{totals.appointmentsCount}</div>
@@ -632,12 +637,12 @@ function SpecialistFinancialSettlements() {
               <h2 className="font-semibold">Rozliczenia specjalistów</h2>
               <div className="mt-0.5 text-xs text-slate-500">{mobileRows.length} specjalistów</div>
             </div>
-            <Select value={mobileSort} onValueChange={(value) => setMobileSort(value as MobileSettlementSort)}>
+            <Select value={payoutOnly && mobileSort === "revenue" ? "payout" : mobileSort} onValueChange={(value) => setMobileSort(value as MobileSettlementSort)}>
               <SelectTrigger className="h-9 w-40 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="w-48 max-w-[calc(100vw-2rem)] !bg-white dark:!bg-zinc-950">
-                <SelectItem value="revenue">Najwyższy przychód</SelectItem>
+                {payoutOnly ? null : <SelectItem value="revenue">Najwyższy przychód</SelectItem>}
                 <SelectItem value="payout">Najwyższa wypłata</SelectItem>
                 <SelectItem value="name">Nazwa A–Z</SelectItem>
               </SelectContent>
@@ -701,14 +706,18 @@ function SpecialistFinancialSettlements() {
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-x-0 top-1/2 z-10 h-px -translate-y-1/2 bg-slate-200 dark:bg-white"
                     />
-                    <div className="p-3">
-                      <div className="text-slate-500">Przychód kliniki</div>
-                      <div className="mt-1 break-words font-semibold tabular-nums">{formatPLNFromGrosze(row.revenue)}</div>
-                    </div>
-                    <div className="p-3">
-                      <div className="text-slate-500">Preparaty</div>
-                      <div className="mt-1 break-words font-semibold tabular-nums">{formatPLNFromGrosze(row.materialCost)}</div>
-                    </div>
+                    {payoutOnly ? null : (
+                      <>
+                        <div className="p-3">
+                          <div className="text-slate-500">Przychód kliniki</div>
+                          <div className="mt-1 break-words font-semibold tabular-nums">{formatPLNFromGrosze(row.revenue)}</div>
+                        </div>
+                        <div className="p-3">
+                          <div className="text-slate-500">Preparaty</div>
+                          <div className="mt-1 break-words font-semibold tabular-nums">{formatPLNFromGrosze(row.materialCost)}</div>
+                        </div>
+                      </>
+                    )}
                     <div className="p-3">
                       <div className="text-slate-500">Zabiegi</div>
                       <div className="mt-1 font-semibold tabular-nums">{row.appointmentsCount}</div>
@@ -790,7 +799,9 @@ function SpecialistFinancialSettlements() {
         <div className="border-b p-4">
           <div className="font-medium">Rozliczenia Specjalistów</div>
           <div className="mt-1 text-xs text-slate-500">
-            Przychód pochodzi z kwot wizyt, koszt preparatów ze zużyć zapisanych podczas wizyt, a wypłata = (przychód − preparaty) × procent pracownika. Liczą się tylko wizyty zakończone i zaakceptowane — tak samo jak w szczegółach pracownika.
+            {payoutOnly
+              ? "Wynagrodzenia liczone z wizyt zakończonych i zaakceptowanych — tak samo jak w szczegółach pracownika."
+              : "Przychód pochodzi z kwot wizyt, koszt preparatów ze zużyć zapisanych podczas wizyt, a wypłata = (przychód − preparaty) × procent pracownika. Liczą się tylko wizyty zakończone i zaakceptowane — tak samo jak w szczegółach pracownika."}
           </div>
         </div>
 
@@ -800,8 +811,8 @@ function SpecialistFinancialSettlements() {
               <tr>
                 <th className="p-3">ID</th>
                 <th className="p-3">Specjalista</th>
-                <th className="p-3 text-right">Przychód dla kliniki</th>
-                <th className="p-3 text-right">Koszt preparatów</th>
+                {payoutOnly ? null : <th className="p-3 text-right">Przychód dla kliniki</th>}
+                {payoutOnly ? null : <th className="p-3 text-right">Koszt preparatów</th>}
                 <th className="p-3 text-right">Ilość zabiegów</th>
                 <th className="p-3 text-right">Wypłata</th>
                 <th className="p-3">Działania</th>
@@ -809,17 +820,17 @@ function SpecialistFinancialSettlements() {
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td className="p-4 text-slate-500" colSpan={7}>Ładowanie...</td></tr>
+                <tr><td className="p-4 text-slate-500" colSpan={payoutOnly ? 5 : 7}>Ładowanie...</td></tr>
               ) : null}
               {!isLoading && (error || data?.ok === false) ? (
                 <tr>
-                  <td className="p-4 text-red-600" colSpan={7}>
+                  <td className="p-4 text-red-600" colSpan={payoutOnly ? 5 : 7}>
                     {data?.message || "Nie udało się pobrać rozliczeń."}
                   </td>
                 </tr>
               ) : null}
               {!isLoading && !error && data?.ok !== false && rows.length === 0 ? (
-                <tr><td className="p-4 text-slate-500" colSpan={7}>Brak specjalistów.</td></tr>
+                <tr><td className="p-4 text-slate-500" colSpan={payoutOnly ? 5 : 7}>Brak specjalistów.</td></tr>
               ) : null}
               {!isLoading && data?.ok !== false
                 ? rows.map((row, index) => (
@@ -839,8 +850,8 @@ function SpecialistFinancialSettlements() {
                           </div>
                         </div>
                       </td>
-                      <td className="p-3 text-right font-medium tabular-nums">{formatPLNFromGrosze(row.revenue)}</td>
-                      <td className="p-3 text-right tabular-nums">{formatPLNFromGrosze(row.materialCost)}</td>
+                      {payoutOnly ? null : <td className="p-3 text-right font-medium tabular-nums">{formatPLNFromGrosze(row.revenue)}</td>}
+                      {payoutOnly ? null : <td className="p-3 text-right tabular-nums">{formatPLNFromGrosze(row.materialCost)}</td>}
                       <td className="p-3 text-right tabular-nums">{row.appointmentsCount}</td>
                       <td className="p-3 text-right font-semibold tabular-nums">{formatPLNFromGrosze(row.payout)}</td>
                       <td className="p-3">
@@ -856,8 +867,8 @@ function SpecialistFinancialSettlements() {
               <tfoot>
                 <tr className="border-t bg-slate-50 font-semibold dark:bg-white/5">
                   <td className="p-3" colSpan={2}>Suma</td>
-                  <td className="p-3 text-right tabular-nums">{formatPLNFromGrosze(totals.revenue)}</td>
-                  <td className="p-3 text-right tabular-nums">{formatPLNFromGrosze(totals.materialCost)}</td>
+                  {payoutOnly ? null : <td className="p-3 text-right tabular-nums">{formatPLNFromGrosze(totals.revenue)}</td>}
+                  {payoutOnly ? null : <td className="p-3 text-right tabular-nums">{formatPLNFromGrosze(totals.materialCost)}</td>}
                   <td className="p-3 text-right tabular-nums">{totals.appointmentsCount}</td>
                   <td className="p-3 text-right tabular-nums">{formatPLNFromGrosze(totals.payout)}</td>
                   <td className="p-3" />
