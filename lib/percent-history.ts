@@ -106,3 +106,30 @@ export async function recordPercentChange(input: {
     },
   });
 }
+
+/**
+ * Zmiana procentu od wskazanego momentu (`from` = null: od teraz). Zmiana wstecz zastępuje wpisy historii od tego
+ * momentu; okresy wcześniejsze zostają bez zmian (dla ogólnego procentu zachowujemy dotychczasową wartość jako bazę).
+ */
+export async function applyPercentChange(input: {
+  specialistId: string;
+  serviceId?: string | null;
+  percent: number | null;
+  previousPercent: number | null;
+  changedById: string;
+  from: Date | null;
+}) {
+  const { from, previousPercent, ...change } = input;
+  if (!from) return recordPercentChange(change);
+
+  const scope = { specialistId: input.specialistId, serviceId: input.serviceId ?? null };
+  const needsBaseline =
+    !scope.serviceId &&
+    from.getTime() > 0 &&
+    previousPercent !== null &&
+    (await prisma.specialistPercentChange.count({ where: { ...scope, effectiveFrom: { lt: from } } })) === 0;
+
+  await prisma.specialistPercentChange.deleteMany({ where: { ...scope, effectiveFrom: { gte: from } } });
+  if (needsBaseline) await recordPercentChange({ ...change, percent: previousPercent, effectiveFrom: new Date(0) });
+  await recordPercentChange({ ...change, effectiveFrom: from });
+}

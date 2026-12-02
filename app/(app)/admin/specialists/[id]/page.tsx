@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/select";
 import { useAuth } from "@/components/auth-provider";
 import { SpecialistMonthSettlement } from "@/components/specialist-month-settlement";
+import { EFFECTIVE_NOW, EffectiveFromSelect, effectiveFromValue, type EffectiveFromState } from "@/components/effective-from-select";
 import { formatPLNFromGrosze } from "@/lib/money";
 import { appointmentStatusLabel } from "@/lib/appointment-status";
 import { SIDEBAR_PERMISSION_OPTIONS, type SidebarPermission } from "@/lib/sidebar-permissions";
@@ -1106,6 +1107,7 @@ function ServicePercentsSection({ specialistId, onChanged }: { specialistId: str
   const [value, setValue] = React.useState("");
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [query, setQuery] = React.useState("");
+  const [effective, setEffective] = React.useState<EffectiveFromState>(EFFECTIVE_NOW);
 
   const services = data?.services ?? [];
   const filtered = query.trim()
@@ -1114,12 +1116,14 @@ function ServicePercentsSection({ specialistId, onChanged }: { specialistId: str
   const exceptions = services.filter((service) => service.overridePercent !== null).length;
 
   async function save(serviceId: string, percent: number | null) {
+    const effectiveFrom = effectiveFromValue(effective);
+    if (!effectiveFrom) return toast.error("Wybierz datę, od której obowiązuje zmiana");
     setBusyId(serviceId);
     try {
       const res = await fetch(`/api/admin/specialists/${specialistId}/service-percents`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ serviceId, percent }),
+        body: JSON.stringify({ serviceId, percent, effectiveFrom }),
       });
       const out = await res.json().catch(() => ({}));
       if (!res.ok || !out?.ok) return toast.error(out?.message || "Nie udało się zapisać procentu");
@@ -1156,6 +1160,8 @@ function ServicePercentsSection({ specialistId, onChanged }: { specialistId: str
           {exceptions > 0 ? ` Wyjątków: ${exceptions}.` : ""}
         </div>
       </div>
+
+      {services.length > 0 ? <EffectiveFromSelect value={effective} onChange={setEffective} /> : null}
 
       {services.length > 8 ? (
         <Input
@@ -1255,6 +1261,7 @@ function PayoutPercentSection({
 }) {
   const [value, setValue] = React.useState<string>("");
   const [saving, setSaving] = React.useState(false);
+  const [effective, setEffective] = React.useState<EffectiveFromState>(EFFECTIVE_NOW);
 
   React.useEffect(() => {
     if (percent !== undefined) setValue(String(percent));
@@ -1265,12 +1272,14 @@ function PayoutPercentSection({
     if (!Number.isInteger(n) || n < 0 || n > 100) {
       return toast.error("Podaj procent jako liczbę całkowitą od 0 do 100.");
     }
+    const effectiveFrom = effectiveFromValue(effective);
+    if (!effectiveFrom) return toast.error("Wybierz datę, od której obowiązuje zmiana");
     setSaving(true);
     try {
       const res = await fetch(`/api/admin/specialists/${specialistId}/payout-percent`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ payoutPercent: n }),
+        body: JSON.stringify({ payoutPercent: n, effectiveFrom }),
       });
       const out = await res.json().catch(() => ({}));
       if (!res.ok || !out?.ok) return toast.error(out?.message || "Nie udało się zapisać procentu");
@@ -1301,6 +1310,7 @@ function PayoutPercentSection({
             placeholder="np. 40"
           />
         </div>
+        <EffectiveFromSelect value={effective} onChange={setEffective} />
         <Button onClick={save} disabled={saving || percent === undefined}>
           {saving ? "Zapisywanie..." : "Zapisz procent"}
         </Button>

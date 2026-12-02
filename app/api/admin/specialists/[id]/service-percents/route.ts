@@ -3,7 +3,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireAuth, requireStrictRole, scopedLocationWhere } from "@/lib/api-helpers";
 import { logAudit } from "@/lib/audit";
-import { recordPercentChange } from "@/lib/percent-history";
+import { describeEffectiveFrom, resolveEffectiveFrom } from "@/lib/percent-effective-from";
+import { applyPercentChange } from "@/lib/percent-history";
 
 // Zabiegi przypisane do specjalisty z jego procentem: ogólnym (User.payoutPercent) albo wyjątkiem
 // dla konkretnego zabiegu (SpecialistServicePercent), który nadpisuje procent ogólny.
@@ -55,6 +56,8 @@ const PutSchema = z.object({
   serviceId: z.string().min(1),
   // null = usuń wyjątek (wraca procent ogólny)
   percent: z.number().int().min(0).max(100).nullable(),
+  // "now" (domyślnie) | "month" | "all" | "RRRR-MM-DD"
+  effectiveFrom: z.string().max(10).optional(),
 });
 
 export async function PUT(req: Request, props: { params: Promise<{ id: string }> }) {
@@ -69,6 +72,8 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
     return NextResponse.json({ ok: false, message: "Podaj procent jako liczbę całkowitą od 0 do 100" }, { status: 400 });
   }
   const { serviceId, percent } = parsed.data;
+  const from = resolveEffectiveFrom(parsed.data.effectiveFrom);
+  if (from === undefined) return NextResponse.json({ ok: false, message: "Podaj poprawną datę (nie z przyszłości)" }, { status: 400 });
 
   const specialist = await ensureSpecialist(params.id, scopedLocationWhere(user!));
   if (!specialist) return NextResponse.json({ ok: false, message: "Nie znaleziono specjalisty" }, { status: 404 });
@@ -97,9 +102,9 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
     });
   }
 
-  // Zmiana wyjątku działa od teraz — poprzednie okresy zostają rozliczone dawnym procentem (historia procentów).
-  if ((previous?.percent ?? null) !== percent) {
-    await recordPercentChange({ specialistId: params.id, serviceId, percent, changedById: user!.id });
+  // Okresy sprzed wybranego momentu zostają rozliczone dawnym procentem (historia procentów).
+  if (from || (previous?.percent ?? null) !== percent) {
+    await applyPercentChange({ specialistId: params.id, serviceId, percent, previousPercent: previous?.percent ?? null, changedById: user!.id, from });
   }
 
   const label = (value: number | null | undefined) => (value == null ? `ogólny (${specialist.payoutPercent}%)` : `${value}%`);
@@ -108,7 +113,7 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
     action: "UPDATE",
     entity: "SpecialistServicePercent",
     entityId: `${params.id}:${serviceId}`,
-    summary: `Procent specjalisty ${specialist.name} za zabieg „${service.name}”: ${label(previous?.percent)} → ${label(percent)}`,
+    summary: `Procent specjalisty ${specialist.name} za zabieg „${service.name}”: ${label(previous?.percent)} → ${label(percent)} (${describeEffectiveFrom(from)})`,
     data: { serviceId, percent, changes: { percent: { from: previous?.percent ?? null, to: percent } } },
   });
 
