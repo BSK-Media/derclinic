@@ -24,7 +24,7 @@ describe("uprawnienie logs (dziennik zdarzeń) — tylko administrator", () => {
     expect(hasSidebarPermission("RECEPTION", stored, "logs")).toBe(false);
     expect(hasSidebarPermission("SPECIALIST", stored, "logs")).toBe(false);
     // pozostałe uprawnienia zostają
-    expect(normalizeSidebarPermissions("RECEPTION", stored)).toEqual(["today", "appointments", "patients", "chat", "vouchers", "packages"]);
+    expect(normalizeSidebarPermissions("RECEPTION", stored)).toEqual(["today", "appointments", "specialists", "patients", "chat", "vouchers", "packages"]);
   });
 
   it("ścieżki strony i API wymagają uprawnienia logs (middleware blokuje resztę)", () => {
@@ -35,8 +35,9 @@ describe("uprawnienie logs (dziennik zdarzeń) — tylko administrator", () => {
   });
 
   it("pracownik bez uprawnienia nie ma logs jako pierwszej strony docelowej", () => {
-    // Zostaje tylko czat (dostępny dla każdego pracownika), a nie dziennik zdarzeń.
-    expect(firstAllowedSidebarHref("RECEPTION", ["logs"])).toBe("/chat");
+    // Zostają sekcje nadawane każdej recepcji (specjaliści, czat…), a nie dziennik zdarzeń.
+    expect(firstAllowedSidebarHref("RECEPTION", ["logs"])).toBe("/admin/specialists");
+    expect(firstAllowedSidebarHref("SPECIALIST", ["logs"])).toBe("/chat");
   });
 });
 

@@ -90,10 +90,13 @@ export default function SpecialistsPage() {
 
   const { user } = useAuth();
   const isAdmin = isAdminLike(user?.role);
+  // Recepcja widzi rozliczenia specjalistów (tylko do odczytu); edycja profili i konta zostają dla administratora i managera.
+  const canSeeSettlements = isAdmin || user?.role === "RECEPTION";
   const [activeTab, setActiveTab] = React.useState<"list" | "settlements" | "accounts">("list");
   React.useEffect(() => {
-    if (!isAdmin && activeTab !== "list") setActiveTab("list");
-  }, [isAdmin, activeTab]);
+    if (activeTab === "accounts" && !isAdmin) setActiveTab("list");
+    if (activeTab === "settlements" && !canSeeSettlements) setActiveTab("list");
+  }, [isAdmin, canSeeSettlements, activeTab]);
   const [editing, setEditing] = React.useState<Specialist | null>(null);
   const [mobileQuery, setMobileQuery] = React.useState("");
   const [mobileFilter, setMobileFilter] = React.useState<MobileSpecialistFilter>("all");
@@ -164,7 +167,7 @@ export default function SpecialistsPage() {
           <span className="sm:hidden">Lista specjalistów</span>
           <span className="hidden sm:inline">Lista Specjalistów</span>
         </button>
-        {isAdmin ? (
+        {canSeeSettlements ? (
         <button
           type="button"
           onClick={() => setActiveTab("settlements")}
@@ -195,7 +198,7 @@ export default function SpecialistsPage() {
         ) : null}
       </div>
 
-      {activeTab === "list" || !isAdmin ? (
+      {activeTab === "list" ? (
         <>
           <div className="grid grid-cols-3 gap-2 sm:gap-4">
             <Card className="p-3 sm:p-4">
@@ -333,14 +336,16 @@ export default function SpecialistsPage() {
                         </Badge>
                       </div>
                       <div className="flex shrink-0 flex-col items-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setEditing(specialist)}
-                          aria-label={`Edytuj: ${specialist.name}`}
-                          className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-200 text-slate-500 dark:border-zinc-800"
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </button>
+                        {isAdmin ? (
+                          <button
+                            type="button"
+                            onClick={() => setEditing(specialist)}
+                            aria-label={`Edytuj: ${specialist.name}`}
+                            className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-200 text-slate-500 dark:border-zinc-800"
+                          >
+                            <MoreHorizontal className="h-4 w-4" />
+                          </button>
+                        ) : null}
                         <Link
                           href={`/admin/specialists/${specialist.id}`}
                           aria-label={`Otwórz profil: ${specialist.name}`}
@@ -440,16 +445,20 @@ export default function SpecialistsPage() {
                           <Link href={`/admin/specialists/${s.id}`}>
                             <Button size="sm" variant="outline">Szczegóły</Button>
                           </Link>
-                          <Button size="sm" onClick={() => setEditing(s)}>
-                            Edytuj
-                          </Button>
-                          <Button size="sm" variant="outline" onClick={() => toggleField(s.id, { isVisible: !s.isVisible })}>
-                            {s.isVisible ? "Ukryj" : "Pokaż"}
-                          </Button>
-                          {s.role === "RECEPTION" ? (
-                            <Button size="sm" variant="outline" onClick={() => toggleField(s.id, { isAvailable: !s.isAvailable })}>
-                              {s.isAvailable ? "Oznacz niedostępny" : "Oznacz dostępny"}
-                            </Button>
+                          {isAdmin ? (
+                            <>
+                              <Button size="sm" onClick={() => setEditing(s)}>
+                                Edytuj
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => toggleField(s.id, { isVisible: !s.isVisible })}>
+                                {s.isVisible ? "Ukryj" : "Pokaż"}
+                              </Button>
+                              {s.role === "RECEPTION" ? (
+                                <Button size="sm" variant="outline" onClick={() => toggleField(s.id, { isAvailable: !s.isAvailable })}>
+                                  {s.isAvailable ? "Oznacz niedostępny" : "Oznacz dostępny"}
+                                </Button>
+                              ) : null}
+                            </>
                           ) : null}
                         </div>
                       </td>

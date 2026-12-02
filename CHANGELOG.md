@@ -3,6 +3,10 @@
 Format: najnowsze na górze, zmiany pogrupowane według daty wdrożenia. Szczegóły techniczne: historia commitów
 i migracje w `prisma/migrations`.
 
+## 2026-12-02
+### Zmieniono
+- Recepcja ma dostęp do zakładki „Specjaliści”: listy, szczegółów z kwotami (przychód, materiały, wynagrodzenie, zysk) i „Rozliczeń Specjalistów” — tylko do odczytu. Edycja profili, kont, procentów, stawek, magazynów i rozliczenie niestandardowe pozostają u administratora i managera (niestandardowe tylko u administratora); zapis tych ustawień przez API jest dla recepcji zablokowany.
+
 ## 2026-11-17
 ### Zmieniono
 - Historia cen i procentów: zmiana ceny produktu albo procentu specjalisty działa od momentu zmiany i nie zmienia danych historycznych. Przy każdym zużyciu zapisywane są ceny zakupu i sprzedaży produktu z tej chwili (rozliczenia specjalistów, analityka kliniki i panel specjalisty liczą z nich, a nie z ceny bieżącej). Procent specjalisty (ogólny i wyjątki od zabiegów) ma historię zmian — wizyta jest rozliczana procentem obowiązującym w dniu wizyty. Cena zabiegu była już zapisywana przy wizycie. Dotychczasowe zużycia i procenty dostają wartości z dnia wdrożenia (wcześniejszych cen nie zapisywano). Migracja `20261117120000_price_and_percent_history`.

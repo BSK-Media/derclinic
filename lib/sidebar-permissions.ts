@@ -83,8 +83,8 @@ export function normalizeSidebarPermissions(role: string, value: unknown): Sideb
   const withExtras = (extra: SidebarPermission[]) =>
     SIDEBAR_PERMISSION_KEYS.filter((key) => extra.includes(key) || base.includes(key));
   const extras: SidebarPermission[] = ["chat"];
-  // Recepcja sprzedaje vouchery i pakiety domyślnie (istniejące konta z zapisaną listą menu też).
-  if (role === "RECEPTION") extras.push("vouchers", "packages");
+  // Recepcja sprzedaje vouchery i pakiety oraz widzi specjalistów z ich rozliczeniami (istniejące konta z zapisaną listą menu też).
+  if (role === "RECEPTION") extras.push("vouchers", "packages", "specialists");
   if (base.includes("appointments")) extras.push("today");
   return withExtras(extras);
 }

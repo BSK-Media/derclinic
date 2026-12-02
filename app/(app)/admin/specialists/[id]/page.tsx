@@ -74,7 +74,8 @@ export default function SpecialistDetailPage() {
   const [to, setTo] = React.useState(() => toDateInput(now));
   const customRangeInvalid = range === "custom" && (!from || !to || from > to);
   const { user } = useAuth();
-  const isAdmin = isAdminLike(user?.role);
+  // Kwoty rozliczenia widzi administrator, manager i recepcja; ustawienia pracownika (procenty, magazyny…) tylko administrator i manager.
+  const canSeeFinance = isAdminLike(user?.role) || user?.role === "RECEPTION";
 
   const overviewQuery = React.useMemo(() => {
     const params = new URLSearchParams({ range });
@@ -180,10 +181,10 @@ export default function SpecialistDetailPage() {
         </div>
 
         <Link
-          href={user?.role === "RECEPTION" ? "/admin/visits" : "/admin/specialists"}
+          href="/admin/specialists"
           className="text-sm text-emerald-700 underline underline-offset-2 dark:text-emerald-300"
         >
-          ← {user?.role === "RECEPTION" ? "Wróć do wizyt" : "Wróć do listy"}
+          ← Wróć do listy
         </Link>
       </div>
 
@@ -302,7 +303,7 @@ export default function SpecialistDetailPage() {
           {/* Statystyki (z wizyt zakończonych) */}
           <div
             className={
-              "grid gap-4 md:grid-cols-2 " + (isAdmin ? "xl:grid-cols-5" : "xl:grid-cols-2")
+              "grid gap-4 md:grid-cols-2 " + (canSeeFinance ? "xl:grid-cols-5" : "xl:grid-cols-2")
             }
           >
             <Card className="p-4">
@@ -314,7 +315,7 @@ export default function SpecialistDetailPage() {
                 wszystkie w okresie: {stats?.appointmentsTotal ?? "—"}
               </div>
             </Card>
-            {isAdmin ? (
+            {canSeeFinance ? (
               <>
                 <Card className="p-4">
                   <div className="text-sm text-slate-500">Przychód dla kliniki</div>
@@ -377,7 +378,7 @@ export default function SpecialistDetailPage() {
             <div className="border-b p-4">
               <div className="font-medium">Historia wizyt</div>
               <div className="mt-1 text-xs text-slate-500">
-                {isAdmin
+                {canSeeFinance
                   ? "Kwoty: przychód (cena wizyty), materiały (zużyte produkty × ich cena sprzedaży), wypłata = (przychód − materiały) × procent pracownika. Do statystyk i wypłaty liczą się tylko wizyty zakończone i zaakceptowane."
                   : "Do statystyk liczą się tylko wizyty zakończone i zaakceptowane."}
               </div>
@@ -609,7 +610,7 @@ export default function SpecialistDetailPage() {
                       ) : null}
                     </div>
 
-                    {isAdmin ? (
+                    {canSeeFinance ? (
                       <div className="relative mt-3 grid grid-cols-2 overflow-hidden rounded-xl border border-slate-200 text-sm dark:border-white">
                         <span
                           aria-hidden="true"
@@ -658,7 +659,7 @@ export default function SpecialistDetailPage() {
                     <th className="p-3">Pacjent</th>
                     <th className="p-3">Zabieg</th>
                     <th className="p-3">Status</th>
-                    {isAdmin ? (
+                    {canSeeFinance ? (
                       <>
                         <th className="p-3 text-right">Przychód</th>
                         <th className="p-3 text-right">Materiały</th>
@@ -672,14 +673,14 @@ export default function SpecialistDetailPage() {
                 <tbody>
                   {isLoading && (
                     <tr>
-                      <td className="p-4 text-slate-500" colSpan={isAdmin ? 9 : 5}>
+                      <td className="p-4 text-slate-500" colSpan={canSeeFinance ? 9 : 5}>
                         Ładowanie...
                       </td>
                     </tr>
                   )}
                   {!isLoading && appointments.length === 0 && (
                     <tr>
-                      <td className="p-4 text-slate-500" colSpan={isAdmin ? 9 : 5}>
+                      <td className="p-4 text-slate-500" colSpan={canSeeFinance ? 9 : 5}>
                         Brak wizyt w wybranym okresie.
                       </td>
                     </tr>
@@ -712,7 +713,7 @@ export default function SpecialistDetailPage() {
                           <div className="mt-1 text-xs text-red-600">odrzucona</div>
                         ) : null}
                       </td>
-                      {isAdmin ? (
+                      {canSeeFinance ? (
                         <>
                           <td className="p-3 text-right tabular-nums">
                             {formatPLNFromGrosze(a.revenue)}
