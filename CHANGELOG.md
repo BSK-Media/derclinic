@@ -5,6 +5,7 @@ i migracje w `prisma/migrations`.
 
 ## 2026-12-02
 ### Zmieniono
+- Karta usługi: preparaty można dodawać i odłączać także jako manager i recepcja (wcześniej formularz widział tylko administrator, choć z karty produktu dało się to zrobić).
 - Procent specjalisty (ogólny i wyjątki od zabiegów): pole „Obowiązuje od” — od teraz (domyślnie), od 1. dnia miesiąca, od wybranej daty albo dla całej historii. Zmiana wstecz przelicza wizyty od tego momentu; wcześniejsze zostają bez zmian. Wybór trafia do dziennika zdarzeń.
 - Kalendarz: imię i nazwisko pacjenta w pierwszej linii kafelka wizyty (widoczne także przy krótkich wizytach), a wizyta opłacona w całości ma zielony znaczek ✓ (widok tygodnia, dnia, telefonu i lista dnia w miesiącu).
 - Szczegóły specjalisty: gdy wizyty z okresu liczone są różnymi procentami (zmiana w historii), kafelek wynagrodzenia to opisuje zamiast pokazywać sam bieżący procent.

@@ -118,6 +118,8 @@ export default function ServiceDetailsPage() {
   const specialists = data?.specialists ?? [];
   const products = data?.products ?? [];
   const isAdmin = data?.viewerRole === "ADMIN";
+  // Preparaty do usługi przypisują te same role, które mogą to zrobić z karty produktu (dane usługi edytuje administrator).
+  const canAssignProducts = ["ADMIN", "MANAGER", "RECEPTION"].includes(data?.viewerRole ?? "");
   const categories = React.useMemo(
     () =>
       Array.from(
@@ -588,7 +590,7 @@ export default function ServiceDetailsPage() {
                   (option) => option.value === suggestion.product.unit,
                 )?.label ?? suggestion.product.unit}
               </span>
-              {isAdmin ? (
+              {canAssignProducts ? (
                 <button
                   type="button"
                   onClick={() => removeProduct(suggestion.productId)}
@@ -607,7 +609,7 @@ export default function ServiceDetailsPage() {
           ) : null}
         </div>
 
-        {isAdmin ? (
+        {canAssignProducts ? (
           <div className="mt-4 grid gap-3 border-t pt-4 md:grid-cols-[minmax(220px,1fr)_140px_180px_auto] md:items-end">
             <div className="space-y-2">
               <Label>Preparat</Label>
