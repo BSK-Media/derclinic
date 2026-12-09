@@ -4,6 +4,7 @@ import { requireAuth, requireRole } from "@/lib/api-helpers";
 import { applyMonthOverrides, type OverrideItem } from "@/lib/specialist-overrides";
 import { loadMonthOverrides } from "@/lib/specialist-overrides-db";
 import { purchaseConsumptionCost, saleConsumptionValue } from "@/lib/material-cost";
+import { visitOperatingCost } from "@/lib/operating-cost";
 
 export const dynamic = "force-dynamic";
 
@@ -76,7 +77,8 @@ export async function GET(req: Request) {
           customServiceName: true,
           priceFinal: true,
           priceEstimate: true,
-          service: { select: { id: true, name: true, price: true } },
+          operatingCostAtUse: true,
+          service: { select: { id: true, name: true, price: true, operatingCost: true } },
           specialist: { select: { id: true, name: true } },
           payments: { select: { amount: true, method: true, createdAt: true } },
           consumptions: {
@@ -139,6 +141,8 @@ export async function GET(req: Request) {
   let materialsSaleValue = 0;
   let materialsCost = 0;
   for (const a of billable) {
+    // Stały koszt eksploatacji zabiegu liczy się do kosztów razem z materiałami.
+    materialsCost += visitOperatingCost(a);
     for (const c of a.consumptions) {
       if (c.status === "REJECTED") continue;
       const q = Math.abs(toNum(c.quantity));
@@ -247,6 +251,7 @@ export async function GET(req: Request) {
     if (isBillable(a)) {
       row.appointments += 1;
       row.revenue += apptPrice(a);
+      row.materialsCost += visitOperatingCost(a);
       for (const c of a.consumptions) {
         if (c.status === "REJECTED") continue;
         const q = Math.abs(toNum(c.quantity));
@@ -267,7 +272,7 @@ export async function GET(req: Request) {
         .map((a) => ({
           startsAt: a.startsAt,
           revenue: apptPrice(a),
-          materialCost: a.consumptions.reduce((sum, c) => (c.status === "REJECTED" ? sum : sum + purchaseConsumptionCost(c)), 0),
+          materialCost: a.consumptions.reduce((sum, c) => (c.status === "REJECTED" ? sum : sum + purchaseConsumptionCost(c)), 0) + visitOperatingCost(a),
           payout: 0,
         }));
       const totals = applyMonthOverrides(items, ovs);

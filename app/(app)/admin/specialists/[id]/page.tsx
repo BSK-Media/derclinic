@@ -339,7 +339,7 @@ export default function SpecialistDetailPage() {
                   </div>
                 </Card>
                 <Card className="p-4">
-                  <div className="text-sm text-slate-500">Koszt materiałów</div>
+                  <div className="text-sm text-slate-500">Koszt materiałów i eksploatacji</div>
                   <div className="mt-2 text-3xl font-semibold">
                     {stats ? formatPLNFromGrosze(stats.materialCost) : "—"}
                   </div>
@@ -355,7 +355,7 @@ export default function SpecialistDetailPage() {
                     {stats
                       ? (data?.appointments ?? []).some((a: any) => a.status === "COMPLETED" && a.percent !== stats.percent)
                         ? `liczone procentem z dnia wizyty (obecny: ${stats.percent}%)`
-                        : `${stats.percent}% × (przychód − materiały)`
+                        : `${stats.percent}% × (przychód − koszty)`
                       : "% × (przychód − materiały)"}
                   </div>
                 </Card>
@@ -366,7 +366,7 @@ export default function SpecialistDetailPage() {
                     {stats ? formatPLNFromGrosze(stats.profit) : "—"}
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
-                    przychód − materiały − wynagrodzenie
+                    przychód − koszty − wynagrodzenie
                   </div>
                 </Card>
                 ) : null}
@@ -405,7 +405,7 @@ export default function SpecialistDetailPage() {
               <div className="font-medium">Historia wizyt</div>
               <div className="mt-1 text-xs text-slate-500">
                 {canSeeClinic
-                  ? "Kwoty: przychód (cena wizyty), materiały (zużyte produkty × ich cena sprzedaży), wypłata = (przychód − materiały) × procent pracownika. Do statystyk i wypłaty liczą się tylko wizyty zakończone i zaakceptowane."
+                  ? "Kwoty: przychód (cena wizyty), materiały (zużyte produkty × ich cena sprzedaży), eksploatacja (stały koszt zabiegu), wypłata = (przychód − materiały − eksploatacja) × procent pracownika. Do statystyk i wypłaty liczą się tylko wizyty zakończone i zaakceptowane."
                   : "Do statystyk liczą się tylko wizyty zakończone i zaakceptowane."}
               </div>
             </div>
@@ -666,6 +666,9 @@ export default function SpecialistDetailPage() {
                           <div className="mt-1 font-semibold tabular-nums">
                             {formatPLNFromGrosze(a.materialCost)}
                           </div>
+                          {a.operatingCost > 0 ? (
+                            <div className="text-[11px] text-slate-500">+ eksploatacja {formatPLNFromGrosze(a.operatingCost)}</div>
+                          ) : null}
                         </div>
                         <div className="p-3">
                           <div className="text-xs text-slate-500">Baza</div>
@@ -699,7 +702,8 @@ export default function SpecialistDetailPage() {
                       <>
                         <th className="p-3 text-right">Przychód</th>
                         <th className="p-3 text-right">Materiały</th>
-                        <th className="p-3 text-right">Baza (przychód − materiały)</th>
+                        <th className="p-3 text-right">Eksploatacja</th>
+                        <th className="p-3 text-right">Baza (przychód − materiały − eksploatacja)</th>
                       </>
                     ) : null}
                     {canManagePay ? <th className="p-3 text-right">Wypłata</th> : null}
@@ -709,14 +713,14 @@ export default function SpecialistDetailPage() {
                 <tbody>
                   {isLoading && (
                     <tr>
-                      <td className="p-4 text-slate-500" colSpan={canSeeClinic ? 9 : canManagePay ? 6 : 5}>
+                      <td className="p-4 text-slate-500" colSpan={canSeeClinic ? 10 : canManagePay ? 6 : 5}>
                         Ładowanie...
                       </td>
                     </tr>
                   )}
                   {!isLoading && appointments.length === 0 && (
                     <tr>
-                      <td className="p-4 text-slate-500" colSpan={canSeeClinic ? 9 : canManagePay ? 6 : 5}>
+                      <td className="p-4 text-slate-500" colSpan={canSeeClinic ? 10 : canManagePay ? 6 : 5}>
                         Brak wizyt w wybranym okresie.
                       </td>
                     </tr>
@@ -756,6 +760,9 @@ export default function SpecialistDetailPage() {
                           </td>
                           <td className="p-3 text-right tabular-nums">
                             {formatPLNFromGrosze(a.materialCost)}
+                          </td>
+                          <td className="p-3 text-right tabular-nums">
+                            {formatPLNFromGrosze(a.operatingCost ?? 0)}
                           </td>
                           <td className="p-3 text-right tabular-nums">
                             {formatPLNFromGrosze(a.base)}

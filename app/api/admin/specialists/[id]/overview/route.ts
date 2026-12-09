@@ -1,5 +1,6 @@
 import { effectivePercent, loadPercentOverrides } from "@/lib/payout-percent";
 import { settlementConsumptionCost } from "@/lib/material-cost";
+import { visitOperatingCost } from "@/lib/operating-cost";
 import { loadPercentTimelines } from "@/lib/percent-history";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
@@ -49,7 +50,7 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
     take: 1000,
     include: {
       patient: { select: { id: true, name: true } },
-      service: { select: { id: true, name: true } },
+      service: { select: { id: true, name: true, operatingCost: true } },
       consumptions: {
         include: { product: { select: { id: true, name: true, purchasePrice: true, salePrice: true } } },
       },
@@ -66,9 +67,10 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
     const materialCost = a.consumptions.reduce((sum, c) => {
       return sum + settlementConsumptionCost(c);
     }, 0);
+    const operatingCost = visitOperatingCost(a);
     const revenue = a.priceFinal ?? a.priceEstimate ?? 0;
-    // Nowy model rozliczeń: baza = przychód − materiały, wypłata = baza × % pracownika
-    const base = revenue - materialCost;
+    // Model rozliczeń: baza = przychód − materiały − koszt eksploatacji zabiegu, wypłata = baza × % pracownika
+    const base = revenue - materialCost - operatingCost;
     const applied = timeline.explain(a.serviceId, a.startsAt);
     const rowPercent = applied.percent;
     const payout = Math.round((base * rowPercent) / 100);
@@ -80,10 +82,11 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
       status: a.status,
       approvalStatus: a.approvalStatus,
       patient: a.patient,
-      service: a.service,
+      service: a.service ? { id: a.service.id, name: a.service.name } : a.service,
       customServiceName: a.customServiceName,
       revenue,
       materialCost,
+      operatingCost,
       materials: a.consumptions.map((c) => ({
         id: c.id,
         productName: c.product.name,
@@ -103,7 +106,7 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
   // Rozliczenia niestandardowe (miesiące objęte zakresem w całości) zastępują wartości policzone z wizyt.
   const monthOverrides = (await loadMonthOverrides([params.id], start, end)).get(params.id) ?? [];
   const totals = applyMonthOverrides(
-    completed.map((r) => ({ startsAt: new Date(r.startsAt), revenue: r.revenue, materialCost: r.materialCost, payout: r.payout })),
+    completed.map((r) => ({ startsAt: new Date(r.startsAt), revenue: r.revenue, materialCost: r.materialCost + r.operatingCost, payout: r.payout })),
     monthOverrides,
   );
   const revenue = totals.revenue;
@@ -136,7 +139,7 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
       percent,
     },
     appointments: hideClinic
-      ? rows.map(({ revenue: _revenue, materialCost: _materialCost, base: _base, materials, ...row }) => ({
+      ? rows.map(({ revenue: _revenue, materialCost: _materialCost, operatingCost: _operatingCost, base: _base, materials, ...row }) => ({
           ...row,
           materials: materials.map(({ cost: _cost, ...material }) => material),
         }))

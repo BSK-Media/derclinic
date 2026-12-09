@@ -1,5 +1,6 @@
 import { loadPercentOverrides } from "@/lib/payout-percent";
 import { settlementConsumptionCost } from "@/lib/material-cost";
+import { visitOperatingCost } from "@/lib/operating-cost";
 import { loadPercentTimelines } from "@/lib/percent-history";
 import type { ReactNode } from "react";
 import { PATIENT_PUBLIC_SELECT } from "@/lib/patient-select";
@@ -287,6 +288,8 @@ export default async function SpecialistHome() {
       select: {
         serviceId: true,
         startsAt: true,
+        operatingCostAtUse: true,
+        service: { select: { operatingCost: true } },
         priceFinal: true,
         priceEstimate: true,
         consumptions: {
@@ -380,7 +383,7 @@ export default async function SpecialistHome() {
   ).get(auth.id)!;
   const monthlyEarnings = monthlyCompleted.reduce((sum, appointment) => {
     const revenue = appointment.priceFinal ?? appointment.priceEstimate ?? 0;
-    const materials = appointment.consumptions.reduce((materialSum, consumption) => materialSum + settlementConsumptionCost(consumption), 0);
+    const materials = appointment.consumptions.reduce((materialSum, consumption) => materialSum + settlementConsumptionCost(consumption), 0) + visitOperatingCost(appointment);
     const percent = percentTimeline.at(appointment.serviceId, appointment.startsAt);
     return sum + Math.round(((revenue - materials) * percent) / 100);
   }, 0);

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { requireAuth, requireRole, scopedLocationWhere } from "@/lib/api-helpers";
 import { resolveSettlementRange } from "@/lib/settlement-range";
 import { settlementConsumptionCost } from "@/lib/material-cost";
+import { visitOperatingCost } from "@/lib/operating-cost";
 import { loadPercentTimelines } from "@/lib/percent-history";
 import { applyMonthOverrides, type OverrideItem } from "@/lib/specialist-overrides";
 import { loadMonthOverrides } from "@/lib/specialist-overrides-db";
@@ -49,6 +50,8 @@ export async function GET(req: Request) {
       specialistId: true,
       serviceId: true,
       startsAt: true,
+      operatingCostAtUse: true,
+      service: { select: { operatingCost: true } },
       priceEstimate: true,
       priceFinal: true,
       consumptions: {
@@ -81,7 +84,7 @@ export async function GET(req: Request) {
     for (const appointment of completed) {
       const appointmentMaterials = appointment.consumptions.reduce((sum, consumption) => {
         return sum + settlementConsumptionCost(consumption);
-      }, 0);
+      }, 0) + visitOperatingCost(appointment);
       const appointmentRevenue = appointment.priceFinal ?? appointment.priceEstimate ?? 0;
 
       // Wypłata = (przychód − materiały) × % pracownika, zaokrąglana per wizyta —

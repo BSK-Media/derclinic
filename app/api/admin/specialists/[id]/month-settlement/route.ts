@@ -6,6 +6,7 @@ import { logAudit } from "@/lib/audit";
 import { formatPLNFromGrosze } from "@/lib/money";
 import { loadPercentOverrides } from "@/lib/payout-percent";
 import { settlementConsumptionCost } from "@/lib/material-cost";
+import { visitOperatingCost } from "@/lib/operating-cost";
 import { loadPercentTimelines } from "@/lib/percent-history";
 import { isMonthKey, warsawMonthRange } from "@/lib/specialist-overrides";
 
@@ -31,6 +32,8 @@ async function standardFigures(specialistId: string, month: string, scope: { loc
     select: {
       serviceId: true,
       startsAt: true,
+      operatingCostAtUse: true,
+      service: { select: { operatingCost: true } },
       priceFinal: true,
       priceEstimate: true,
       consumptions: { select: { quantity: true, purchasePriceAtUse: true, salePriceAtUse: true, product: { select: { purchasePrice: true, salePrice: true } } } },
@@ -41,7 +44,7 @@ async function standardFigures(specialistId: string, month: string, scope: { loc
   let materialCost = 0;
   let payout = 0;
   for (const a of appointments) {
-    const material = a.consumptions.reduce((sum, c) => sum + settlementConsumptionCost(c), 0);
+    const material = a.consumptions.reduce((sum, c) => sum + settlementConsumptionCost(c), 0) + visitOperatingCost(a);
     const price = a.priceFinal ?? a.priceEstimate ?? 0;
     revenue += price;
     materialCost += material;

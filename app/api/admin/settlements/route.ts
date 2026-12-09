@@ -1,5 +1,6 @@
 import { loadPercentOverrides } from "@/lib/payout-percent";
 import { settlementConsumptionCost } from "@/lib/material-cost";
+import { visitOperatingCost } from "@/lib/operating-cost";
 import { loadPercentTimelines } from "@/lib/percent-history";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
@@ -37,7 +38,7 @@ export async function GET(req: Request) {
       startsAt: { gte: start, lt: end },
       ...scopedLocationWhere(user!),
     },
-    include: { consumptions: { include: { product: true } } },
+    include: { consumptions: { include: { product: true } }, service: { select: { operatingCost: true } } },
     take: 5000,
   });
 
@@ -53,10 +54,9 @@ export async function GET(req: Request) {
     const percentOf = (a: (typeof appts)[number]) => timeline.at(a.serviceId, a.startsAt);
     const items: OverrideItem[] = appts.map((a) => {
       const price = a.priceFinal ?? a.priceEstimate ?? 0;
-      const cost = a.consumptions.reduce(
-        (acc, c) => acc + settlementConsumptionCost(c),
-        0,
-      );
+      // Koszt = materiały + stały koszt eksploatacji zabiegu.
+      const cost =
+        a.consumptions.reduce((acc, c) => acc + settlementConsumptionCost(c), 0) + visitOperatingCost(a);
       return {
         startsAt: a.startsAt,
         revenue: price,

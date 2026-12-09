@@ -317,6 +317,10 @@ model Service {
   // kolumny priceSuggested, aby zachować dane podczas wdrożenia.
   price Int? @map("priceSuggested")
 
+  // Stały koszt eksploatacji zabiegu (grosze), np. zużycie aparatu: doliczany do kosztów wizyty w rozliczeniach
+  // specjalistów i w analityce. Zmiana działa od wybranej daty (patrz PATCH /api/admin/services).
+  operatingCost Int @default(0)
+
   // Historyczna kolumna pozostaje w bazie wyłącznie dla bezpiecznej zgodności
   // wdrożeniowej i nie jest dostępna w Prisma Client ani w aplikacji.
   legacyPriceFrom Int? @map("priceFrom") @ignore
@@ -638,6 +642,8 @@ model Appointment {
   // pricing (grosze)
   priceEstimate Int?
   priceFinal    Int?
+  // Koszt eksploatacji zabiegu zapisany na wizycie (grosze); null = bieżąca kwota z usługi (Service.operatingCost).
+  operatingCostAtUse Int?
 
   note String?
 

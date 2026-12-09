@@ -4,6 +4,9 @@ Format: najnowsze na górze, zmiany pogrupowane według daty wdrożenia. Szczeg�
 i migracje w `prisma/migrations`.
 
 ## 2026-12-02
+### Dodano
+- Koszt eksploatacji zabiegu: stała kwota przy usłudze (np. zużycie aparatu, 50 zł lub 150 zł), edytowana w karcie usługi z wyborem „Obowiązuje od” (od teraz, od 1. dnia miesiąca, od daty, cała historia). Doliczana do kosztów każdego zabiegu tej usługi: pomniejsza bazę wynagrodzenia specjalisty ((przychód − materiały − koszt eksploatacji) × procent) i liczy się do kosztów w analityce. W szczegółach specjalisty osobna kolumna „Eksploatacja”. Kwota jest zapisywana na wizycie, więc zmiana nie rusza wcześniejszych okresów. Migracja `20261209120000_service_operating_cost`.
+
 ### Zmieniono
 - Szczegóły specjalisty: przy każdej wizycie widać zastosowany procent i jego źródło („55% · wyjątek od 05.12”, „70% · ogólny”), żeby było jasne, skąd wzięła się kwota wynagrodzenia.
 - Wyjątki procentowe od zabiegów: „Obowiązuje od” wybiera się przy konkretnym wyjątku (dodawanie, zmiana i usuwanie), zamiast jednego wyboru nad całą listą.

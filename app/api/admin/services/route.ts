@@ -8,6 +8,7 @@ import {
   requireStrictRole,
   scopedLocationWhere,
 } from "@/lib/api-helpers";
+import { describeEffectiveFrom, resolveEffectiveFrom } from "@/lib/percent-effective-from";
 import { logAudit, diffFields } from "@/lib/audit";
 import { formatPLNFromGrosze } from "@/lib/money";
 import { resolveSettlementRange } from "@/lib/settlement-range";
@@ -210,6 +211,9 @@ const UpdateSchema = z
     description: z.string().trim().max(2000).nullable().optional(),
     durationMin: z.number().int().min(5).max(480).optional(),
     price: z.number().int().min(0).nullable().optional(),
+    // Stały koszt eksploatacji zabiegu (grosze) i moment, od którego obowiązuje: "now" | "month" | "all" | "RRRR-MM-DD".
+    operatingCost: z.number().int().min(0).max(100_000_000).optional(),
+    operatingCostFrom: z.string().max(10).optional(),
   })
   .strict();
 
@@ -231,7 +235,11 @@ export async function PATCH(req: Request) {
     );
   }
 
-  const { id, ...changes } = parsed.data;
+  const { id, operatingCostFrom, ...changes } = parsed.data;
+  const costFrom = resolveEffectiveFrom(operatingCostFrom);
+  if (costFrom === undefined) {
+    return NextResponse.json({ ok: false, message: "Podaj poprawną datę (nie z przyszłości)" }, { status: 400 });
+  }
   const existing = await prisma.service.findUnique({
     where: { id },
     select: {
@@ -242,6 +250,7 @@ export async function PATCH(req: Request) {
       description: true,
       durationMin: true,
       price: true,
+      operatingCost: true,
     },
   });
   if (!existing) {
@@ -271,10 +280,24 @@ export async function PATCH(req: Request) {
     changes.categoryColor = categoryTemplate?.categoryColor ?? null;
   }
 
-  const service = await prisma.service.update({
-    where: { id },
-    data: changes,
-  });
+  // Koszt eksploatacji działa od wybranego momentu: wizyty sprzed niego zachowują dotychczasową kwotę (zapisana na wizycie),
+  // a wizyty od tego momentu liczą się nową, bieżącą kwotą z usługi — historia nie zmienia się po cichu.
+  const service =
+    changes.operatingCost !== undefined
+      ? (
+          await prisma.$transaction([
+            prisma.appointment.updateMany({
+              where: { serviceId: id, operatingCostAtUse: null, startsAt: { lt: costFrom ?? new Date() } },
+              data: { operatingCostAtUse: existing.operatingCost },
+            }),
+            prisma.appointment.updateMany({
+              where: { serviceId: id, startsAt: { gte: costFrom ?? new Date() } },
+              data: { operatingCostAtUse: null },
+            }),
+            prisma.service.update({ where: { id }, data: changes }),
+          ])
+        )[2]
+      : await prisma.service.update({ where: { id }, data: changes });
   const serviceChanges = diffFields(existing, {
     name: service.name,
     category: service.category,
@@ -282,6 +305,7 @@ export async function PATCH(req: Request) {
     description: service.description,
     durationMin: service.durationMin,
     price: service.price,
+    operatingCost: service.operatingCost,
   });
   const labels: Record<string, string> = {
     name: "nazwa",
@@ -290,12 +314,15 @@ export async function PATCH(req: Request) {
     description: "opis",
     durationMin: "czas trwania (min)",
     price: "cena",
+    operatingCost: "koszt eksploatacji",
   };
   const parts = Object.entries(serviceChanges ?? {}).map(([key, change]) =>
     key === "description"
       ? "zmieniono opis"
       : key === "price"
         ? `cena: ${formatPLNFromGrosze(change.from as number | null)} → ${formatPLNFromGrosze(change.to as number | null)}`
+        : key === "operatingCost"
+          ? `koszt eksploatacji: ${formatPLNFromGrosze(change.from as number | null)} → ${formatPLNFromGrosze(change.to as number | null)} (${describeEffectiveFrom(costFrom)})`
         : `${labels[key] ?? key}: ${change.from ?? "—"} → ${change.to ?? "—"}`,
   );
   await logAudit({

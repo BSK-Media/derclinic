@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatPLNFromGrosze, parsePLNToGrosze } from "@/lib/money";
+import { EFFECTIVE_NOW, EffectiveFromSelect, effectiveFromValue, type EffectiveFromState } from "@/components/effective-from-select";
 
 const fetcher = (url: string) => fetch(url).then((response) => response.json());
 
@@ -34,7 +35,8 @@ type EditableField =
   | "categoryColor"
   | "description"
   | "durationMin"
-  | "price";
+  | "price"
+  | "operatingCost";
 
 type Product = { id: string; name: string; unit: string };
 type Specialist = { id: string; name: string };
@@ -46,6 +48,7 @@ type Service = {
   description: string | null;
   durationMin: number;
   price: number | null;
+  operatingCost: number;
   suggestedProducts: Array<{
     id: string;
     productId: string;
@@ -76,6 +79,7 @@ const FIELD_LABELS: Record<EditableField, string> = {
   description: "Opis usługi",
   durationMin: "Czas trwania",
   price: "Cena",
+  operatingCost: "Koszt eksploatacji zabiegu",
 };
 
 const UNIT_OPTIONS = [
@@ -89,7 +93,7 @@ const UNIT_OPTIONS = [
 
 function fieldDraft(service: Service, field: EditableField) {
   const value = service[field];
-  if (field === "price") {
+  if (field === "price" || field === "operatingCost") {
     return typeof value === "number"
       ? (value / 100).toFixed(2).replace(".", ",")
       : "";
@@ -101,6 +105,9 @@ function fieldValue(service: Service, field: EditableField) {
   const value = service[field];
   if (field === "price") {
     return formatPLNFromGrosze(value as number | null);
+  }
+  if (field === "operatingCost") {
+    return (value as number) > 0 ? formatPLNFromGrosze(value as number) : "brak";
   }
   if (field === "durationMin") return `${value} min`;
   return value || "—";
@@ -133,6 +140,7 @@ export default function ServiceDetailsPage() {
   );
 
   const [newCategoryMode, setNewCategoryMode] = React.useState(false);
+  const [costFrom, setCostFrom] = React.useState<EffectiveFromState>(EFFECTIVE_NOW);
   const [confirmField, setConfirmField] = React.useState<EditableField | null>(
     null,
   );
@@ -183,6 +191,7 @@ export default function ServiceDetailsPage() {
   function beginEditing() {
     if (!service || !confirmField) return;
     setNewCategoryMode(false);
+    setCostFrom(EFFECTIVE_NOW);
     setDraft(fieldDraft(service, confirmField));
     setEditingField(confirmField);
     setConfirmField(null);
@@ -238,12 +247,28 @@ export default function ServiceDetailsPage() {
       }
     }
 
+    let extra: Record<string, unknown> = {};
+    if (field === "operatingCost") {
+      const cost = value ? parsePLNToGrosze(String(value)) : 0;
+      if (cost === null || cost < 0) {
+        toast.error("Podaj poprawną, nieujemną kwotę.");
+        return;
+      }
+      value = cost;
+      const from = effectiveFromValue(costFrom);
+      if (!from) {
+        toast.error("Wybierz datę, od której obowiązuje koszt.");
+        return;
+      }
+      extra = { operatingCostFrom: from };
+    }
+
     setSavingField(field);
     try {
       const response = await fetch("/api/admin/services", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: service.id, [field]: value }),
+        body: JSON.stringify({ id: service.id, [field]: value, ...extra }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result?.ok) {
@@ -371,6 +396,7 @@ export default function ServiceDetailsPage() {
     "categoryColor",
     "durationMin",
     "price",
+    "operatingCost",
     "description",
   ];
 
@@ -473,6 +499,15 @@ export default function ServiceDetailsPage() {
                         onChange={(event) => setDraft(event.target.value)}
                       />
                     )}
+                    {field === "operatingCost" ? (
+                      <div className="space-y-2">
+                        <p className="text-xs text-zinc-500">
+                          Stały koszt doliczany do każdego zabiegu tej usługi (np. zużycie aparatu). Pomniejsza bazę, od której liczy się
+                          wynagrodzenie specjalisty, i liczy się do kosztów w analityce. Wpisz 0, aby go usunąć.
+                        </p>
+                        <EffectiveFromSelect value={costFrom} onChange={setCostFrom} />
+                      </div>
+                    ) : null}
                     {field === "category" ? (
                       <p className="text-xs text-zinc-500">
                         Po zmianie kategorii zabieg otrzyma jej kolor domyślny.
@@ -514,7 +549,7 @@ export default function ServiceDetailsPage() {
                       ) : null}
                       {fieldValue(service, field)}
                     </div>
-                    {isAdmin && field !== "categoryColor" ? (
+                    {((isAdmin && field !== "categoryColor") || (field === "operatingCost" && data?.viewerRole === "MANAGER")) ? (
                       <button
                         type="button"
                         onClick={() => setConfirmField(field)}

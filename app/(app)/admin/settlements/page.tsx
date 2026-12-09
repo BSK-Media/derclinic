@@ -55,7 +55,7 @@ export default function AdminSettlementsPage() {
           {isLoading && <div className="text-sm text-zinc-500">Ładowanie…</div>}
         </div>
         <div className="text-xs text-zinc-500">
-          Rozliczenia obejmują zakończone wizyty w wybranym miesiącu. Koszt materiałów = suma zużyć × cena sprzedaży produktu (po której klinika rozlicza materiały ze specjalistą).
+          Rozliczenia obejmują zakończone wizyty w wybranym miesiącu. Koszt = suma zużyć × cena sprzedaży produktu (po której klinika rozlicza materiały ze specjalistą) plus stały koszt eksploatacji zabiegu.
           Wypłata jest pokazana w dwóch wariantach: od przychodu oraz od zysku (przychód − materiały).
         </div>
       </Card>
