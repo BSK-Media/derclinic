@@ -17,3 +17,13 @@ UPDATE "Service"
 SET "operatingCost" = 15000
 WHERE "operatingCost" = 0
   AND ("name" ILIKE 'laser tu%owy%' OR "category" ILIKE 'laser tu%owy%');
+
+-- Koszty obowiązują od 1 listopada 2026 (czasu warszawskiego = 2026-10-31 23:00 UTC): wizyty wcześniejsze zachowują
+-- koszt 0 zapisany na wizycie, więc dotychczasowe rozliczenia i analityka się nie zmieniają.
+UPDATE "Appointment" AS a
+SET "operatingCostAtUse" = 0
+FROM "Service" AS s
+WHERE a."serviceId" = s."id"
+  AND s."operatingCost" > 0
+  AND a."operatingCostAtUse" IS NULL
+  AND a."startsAt" < TIMESTAMP '2026-10-31 23:00:00';
