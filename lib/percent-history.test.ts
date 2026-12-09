@@ -44,3 +44,17 @@ describe("historia procentu specjalisty", () => {
     expect(timeline.at(null, d("2026-01-01T00:00:00Z"))).toBe(55);
   });
 });
+
+describe("źródło zastosowanego procentu", () => {
+  it("wyjątek od daty, ogólny przed nią, a stan sprzed historii bez daty", () => {
+    const timeline = new PercentTimeline(
+      [
+        { serviceId: null, percent: 70, effectiveFrom: epoch },
+        { serviceId: "lanluma", percent: 55, effectiveFrom: d("2026-12-05T08:00:00Z") },
+      ],
+      70,
+    );
+    expect(timeline.explain("lanluma", d("2026-11-30T14:00:00Z"))).toEqual({ percent: 70, kind: "general", since: null });
+    expect(timeline.explain("lanluma", d("2026-12-06T10:00:00Z"))).toEqual({ percent: 55, kind: "exception", since: d("2026-12-05T08:00:00Z") });
+  });
+});

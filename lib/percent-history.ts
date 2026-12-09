@@ -8,6 +8,15 @@ export type PercentChangeRow = {
   effectiveFrom: Date;
 };
 
+export type PercentExplanation = {
+  percent: number;
+  kind: "exception" | "general";
+  /** Od kiedy obowiązuje ten procent; null = od początku (stan sprzed historii). */
+  since: Date | null;
+};
+
+const sinceOf = (date: Date) => (date.getTime() <= 0 ? null : date);
+
 /** Oś czasu procentów jednego specjalisty. Gdy brak wpisów historii, obowiązują wartości bieżące (fallback). */
 export class PercentTimeline {
   private general: PercentChangeRow[] = [];
@@ -47,18 +56,24 @@ export class PercentTimeline {
     return this.general[0]?.percent ?? this.fallbackGeneral;
   }
 
-  /** Procent za zabieg w danym momencie: wyjątek (jeśli obowiązywał), w przeciwnym razie ogólny. */
-  at(serviceId: string | null | undefined, at: Date): number {
+  /** Procent za zabieg w danym momencie wraz ze źródłem: wyjątek (jeśli obowiązywał) albo procent ogólny, i od kiedy obowiązuje. */
+  explain(serviceId: string | null | undefined, at: Date): PercentExplanation {
     if (serviceId) {
       const list = this.byService.get(serviceId);
       if (list) {
         const row = PercentTimeline.latest(list, at);
-        if (row) return row.percent !== null ? row.percent : this.generalAt(at);
+        if (row && row.percent !== null) return { percent: row.percent, kind: "exception", since: sinceOf(row.effectiveFrom) };
       } else if (this.general.length === 0 && this.fallbackOverrides.has(serviceId)) {
-        return this.fallbackOverrides.get(serviceId)!;
+        return { percent: this.fallbackOverrides.get(serviceId)!, kind: "exception", since: null };
       }
     }
-    return this.generalAt(at);
+    const row = PercentTimeline.latest(this.general, at);
+    return { percent: this.generalAt(at), kind: "general", since: row ? sinceOf(row.effectiveFrom) : null };
+  }
+
+  /** Procent za zabieg w danym momencie: wyjątek (jeśli obowiązywał), w przeciwnym razie ogólny. */
+  at(serviceId: string | null | undefined, at: Date): number {
+    return this.explain(serviceId, at).percent;
   }
 }
 

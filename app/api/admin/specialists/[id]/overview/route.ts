@@ -69,7 +69,8 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
     const revenue = a.priceFinal ?? a.priceEstimate ?? 0;
     // Nowy model rozliczeń: baza = przychód − materiały, wypłata = baza × % pracownika
     const base = revenue - materialCost;
-    const rowPercent = timeline.at(a.serviceId, a.startsAt);
+    const applied = timeline.explain(a.serviceId, a.startsAt);
+    const rowPercent = applied.percent;
     const payout = Math.round((base * rowPercent) / 100);
 
     return {
@@ -91,6 +92,8 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
       })),
       base,
       percent: rowPercent,
+      percentKind: applied.kind,
+      percentSince: applied.since ? applied.since.toISOString() : null,
       payout,
     };
   });

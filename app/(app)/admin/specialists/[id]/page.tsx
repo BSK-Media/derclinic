@@ -63,6 +63,15 @@ function StatusBadge({ status }: { status: string }) {
   return <Badge className={cls}>{appointmentStatusLabel(status)}</Badge>;
 }
 
+// Procent zastosowany przy wizycie i jego źródło, np. „55% · wyjątek od 05.12” albo „70% · ogólny”.
+function appliedPercentLabel(a: { percent?: number; percentKind?: string; percentSince?: string | null }) {
+  if (a.percent === undefined) return null;
+  const since = a.percentSince
+    ? ` od ${new Date(a.percentSince).toLocaleDateString("pl-PL", { day: "2-digit", month: "2-digit", year: "numeric" })}`
+    : "";
+  return `${a.percent}% · ${a.percentKind === "exception" ? "wyjątek" : "ogólny"}${since}`;
+}
+
 export default function SpecialistDetailPage() {
   const params = useParams<{ id: string }>();
   const id = params.id;
@@ -630,7 +639,10 @@ export default function SpecialistDetailPage() {
                     {!canSeeClinic && canManagePay ? (
                       <div className="mt-3 flex items-center justify-between rounded-xl border border-slate-200 p-3 text-sm dark:border-white">
                         <span className="text-slate-500">Wypłata</span>
-                        <span className="font-semibold tabular-nums">{formatPLNFromGrosze(a.payout)}</span>
+                        <span className="text-right">
+                          <span className="font-semibold tabular-nums">{formatPLNFromGrosze(a.payout)}</span>
+                          <span className="block text-[11px] text-slate-500">{appliedPercentLabel(a)}</span>
+                        </span>
                       </div>
                     ) : null}
                     {canSeeClinic ? (
@@ -666,6 +678,7 @@ export default function SpecialistDetailPage() {
                           <div className="mt-1 font-semibold tabular-nums">
                             {formatPLNFromGrosze(a.payout)}
                           </div>
+                          <div className="text-[11px] text-slate-500">{appliedPercentLabel(a)}</div>
                         </div>
                       </div>
                     ) : null}
@@ -750,7 +763,10 @@ export default function SpecialistDetailPage() {
                         </>
                       ) : null}
                       {canManagePay ? (
-                        <td className="p-3 text-right font-medium tabular-nums">{formatPLNFromGrosze(a.payout)}</td>
+                        <td className="p-3 text-right font-medium tabular-nums">
+                          {formatPLNFromGrosze(a.payout)}
+                          <div className="text-[11px] font-normal text-slate-500">{appliedPercentLabel(a)}</div>
+                        </td>
                       ) : null}
                       <td className="p-3">
                         <div className="flex items-center justify-end gap-1">
@@ -1108,6 +1124,8 @@ function ServicePercentsSection({ specialistId, onChanged }: { specialistId: str
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [query, setQuery] = React.useState("");
   const [effective, setEffective] = React.useState<EffectiveFromState>(EFFECTIVE_NOW);
+  // true = edytowany wiersz to usunięcie wyjątku (z wyborem, od kiedy wraca procent ogólny)
+  const [removing, setRemoving] = React.useState(false);
 
   const services = data?.services ?? [];
   const filtered = query.trim()
@@ -1129,6 +1147,7 @@ function ServicePercentsSection({ specialistId, onChanged }: { specialistId: str
       if (!res.ok || !out?.ok) return toast.error(out?.message || "Nie udało się zapisać procentu");
       toast.success(percent === null ? "Usunięto wyjątek — obowiązuje procent ogólny" : "Zapisano wyjątek procentowy");
       setEditingId(null);
+      setRemoving(false);
       await mutate();
       onChanged();
     } finally {
@@ -1136,7 +1155,9 @@ function ServicePercentsSection({ specialistId, onChanged }: { specialistId: str
     }
   }
 
-  function startEdit(service: ServicePercentRow) {
+  function startEdit(service: ServicePercentRow, remove = false) {
+    setEffective(EFFECTIVE_NOW);
+    setRemoving(remove);
     setEditingId(service.id);
     setValue(String(service.overridePercent ?? service.effectivePercent));
   }
@@ -1160,8 +1181,6 @@ function ServicePercentsSection({ specialistId, onChanged }: { specialistId: str
           {exceptions > 0 ? ` Wyjątków: ${exceptions}.` : ""}
         </div>
       </div>
-
-      {services.length > 0 ? <EffectiveFromSelect value={effective} onChange={setEffective} /> : null}
 
       {services.length > 8 ? (
         <Input
@@ -1194,8 +1213,18 @@ function ServicePercentsSection({ specialistId, onChanged }: { specialistId: str
                   {service.category ? <div className="truncate text-xs text-slate-500">{service.category}</div> : null}
                 </div>
 
-                {editing ? (
-                  <div className="flex items-center gap-2">
+                {editing && removing ? (
+                  <div className="flex flex-wrap items-end gap-3">
+                    <EffectiveFromSelect value={effective} onChange={setEffective} />
+                    <Button size="sm" onClick={() => void save(service.id, null)} disabled={busyId === service.id}>
+                      Usuń wyjątek
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => { setEditingId(null); setRemoving(false); }} disabled={busyId === service.id}>
+                      Anuluj
+                    </Button>
+                  </div>
+                ) : editing ? (
+                  <div className="flex flex-wrap items-end gap-3">
                     <Input
                       className="h-9 w-20"
                       value={value}
@@ -1209,6 +1238,7 @@ function ServicePercentsSection({ specialistId, onChanged }: { specialistId: str
                       }}
                     />
                     <span className="text-sm text-slate-500">%</span>
+                    <EffectiveFromSelect value={effective} onChange={setEffective} />
                     <Button size="sm" onClick={() => submit(service.id)} disabled={busyId === service.id}>
                       Zapisz
                     </Button>
@@ -1233,7 +1263,7 @@ function ServicePercentsSection({ specialistId, onChanged }: { specialistId: str
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => save(service.id, null)}
+                        onClick={() => startEdit(service, true)}
                         disabled={busyId === service.id}
                       >
                         Usuń wyjątek
