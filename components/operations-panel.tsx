@@ -104,9 +104,9 @@ export function OperationsPanel({ data }: { data?: PanelData }) {
             {data?.completed ?? "—"}
           </Link>
           {data ? (
-            <div className={HINT}>
+            <Link href={`/admin/visits?view=list&day=${data.date}&upcoming=1`} className={`${HINT} block underline underline-offset-2`}>
               {data.remaining} {plural(data.remaining, "wizyta", "wizyty", "wizyt")} przed nami
-            </div>
+            </Link>
           ) : null}
         </Column>
         {showRevenue ? (

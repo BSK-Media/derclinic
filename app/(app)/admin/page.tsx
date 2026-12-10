@@ -147,8 +147,6 @@ export default function AdminDashboard() {
   });
   const donut: { name: string; value: number }[] = dash?.donut ?? [];
   const procedures: { name: string; volume: number; revenue: number }[] = dash?.topServices ?? [];
-  const upcoming: { id: string; patient: string; time: string; procedure: string }[] =
-    dash?.upcoming ?? [];
   const mostUsedProducts: InventoryStatusRow[] = dash?.mostUsedProducts ?? [];
   const lowStockProducts: InventoryStatusRow[] = dash?.lowStockProducts ?? [];
 
@@ -282,51 +280,6 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-3">
-        <div className="rounded-2xl border border-white/60 bg-white/80 p-5 shadow-sm backdrop-blur dark:border-white/10 dark:bg-[#0b1220]/55 xl:col-span-2">
-          <div className="flex items-center justify-between gap-3">
-            <div className="text-base font-semibold">Nadchodzące Wizyty Dzisiaj</div>
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-200">
-              Dzisiaj
-            </div>
-          </div>
-
-          <div className="mt-4 overflow-hidden rounded-2xl border border-white/60 bg-white/60 dark:border-white/10 dark:bg-white/5">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Pacjent</TableHead>
-                  <TableHead>Time</TableHead>
-                  <TableHead>Procedur</TableHead>
-                  <TableHead className="w-[40px]" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {upcoming.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={4} className="text-slate-500">
-                      Brak nadchodzących wizyt dzisiaj.
-                    </TableCell>
-                  </TableRow>
-                )}
-                {upcoming.map((r) => (
-                  <TableRow key={r.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        <div className="h-8 w-8 rounded-full bg-slate-200" />
-                        <div className="font-medium">{r.patient}</div>
-                      </div>
-                    </TableCell>
-                    <TableCell>{r.time}</TableCell>
-                    <TableCell>{r.procedure}</TableCell>
-                    <TableCell className="text-right">⋮</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </div>
-
         <div className="rounded-2xl border border-white/60 bg-white/80 p-5 shadow-sm backdrop-blur dark:border-white/10 dark:bg-[#0b1220]/55">
           <div className="flex items-center justify-between gap-3">
             <div className="text-base font-semibold">Najpopularniejsze Zabiegi</div>
@@ -362,7 +315,6 @@ export default function AdminDashboard() {
             </Table>
           </div>
         </div>
-      </div>
 
       <div className="rounded-2xl border border-white/60 bg-white/80 p-5 shadow-sm backdrop-blur dark:border-white/10 dark:bg-[#0b1220]/55">
         <div className="text-base font-semibold">Status Magazynu Preparatów</div>

@@ -60,6 +60,9 @@ type AdminVisitsPageProps = {
   // W Next.js 16 searchParams to Promise — strona kliencka odczytuje je przez React.use().
   searchParams: Promise<{
     view?: string | string[];
+    // Z panelu operacyjnego: lista jednego dnia, tylko wizyty, które dopiero będą.
+    day?: string | string[];
+    upcoming?: string | string[];
   }>;
 };
 
@@ -67,7 +70,9 @@ export default function AdminVisitsPage({
   searchParams,
 }: AdminVisitsPageProps) {
   const router = useRouter();
-  const { view: viewParam } = React.use(searchParams);
+  const { view: viewParam, day: dayParam, upcoming: upcomingParam } = React.use(searchParams);
+  const requestedDay = typeof dayParam === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dayParam) ? dayParam : null;
+  const upcomingOnly = upcomingParam === "1";
   const requestedView = Array.isArray(viewParam) ? viewParam[0] : viewParam;
   // Domyślnym widokiem po wejściu w "Wizyty" (admin i recepcja) jest kalendarz.
   // Lista i usunięte wizyty pozostają dostępne po jawnym wybraniu (?view=list / ?view=deleted).
@@ -106,8 +111,8 @@ export default function AdminVisitsPage({
     [today],
   );
 
-  const [from, setFrom] = React.useState(toDateInput(fromDefault));
-  const [to, setTo] = React.useState(toDateInput(toDefault));
+  const [from, setFrom] = React.useState(requestedDay ?? toDateInput(fromDefault));
+  const [to, setTo] = React.useState(requestedDay ?? toDateInput(toDefault));
   const [search, setSearch] = React.useState("");
   const [specialistFilter, setSpecialistFilter] =
     React.useState<string>(ALL_SPECIALISTS);
@@ -194,8 +199,12 @@ export default function AdminVisitsPage({
 
   const filtered = React.useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return byService;
-    return byService.filter((a: any) => {
+    const base =
+      upcomingOnly && view === "list"
+        ? byService.filter((a: any) => !a.isReservation && a.status === "SCHEDULED" && new Date(a.endsAt).getTime() > Date.now())
+        : byService;
+    if (!q) return base;
+    return base.filter((a: any) => {
       const serviceName = (
         a.customServiceName ||
         a.service?.name ||
@@ -209,7 +218,7 @@ export default function AdminVisitsPage({
         a.deletedBy?.name?.toLowerCase().includes(q)
       );
     });
-  }, [byService, search]);
+  }, [byService, search, upcomingOnly, view]);
 
   function toggleAll() {
     if (selected.size === filtered.length) return setSelected(new Set());
@@ -581,6 +590,11 @@ export default function AdminVisitsPage({
         ) : (
           <div className="flex-1" />
         )}
+        {upcomingOnly && view === "list" ? (
+          <Button variant="outline" onClick={() => router.replace("/admin/visits?view=list", { scroll: false })}>
+            Tylko nadchodzące ✕
+          </Button>
+        ) : null}
         {view !== "deleted" ? (
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => openReservation()}>
