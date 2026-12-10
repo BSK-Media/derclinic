@@ -944,23 +944,27 @@ export function AppointmentCalendar({
 
   function specialistWorkRange(specialist: CalendarSpecialist, day: Date) {
     const key = dateKey(day);
-    const custom = specialist.customWorkDays?.find(
-      (item) => dateKey(new Date(item.date)) === key,
-    );
     const weekday = (day.getDay() + 6) % 7;
-    const regular = specialist.workDays?.find(
-      (item) => item.weekday === weekday,
+    const customBlocks =
+      specialist.customWorkDays?.filter((item) => dateKey(new Date(item.date)) === key) ?? [];
+    const blocks = [
+      ...(customBlocks.length ? customBlocks : (specialist.workDays?.filter((item) => item.weekday === weekday) ?? [])),
+    ].sort((a, b) => a.startTime.localeCompare(b.startTime));
+    // Przerwy między blokami godzin danego dnia.
+    const gaps = blocks.slice(1).flatMap((block, index) =>
+      block.startTime > blocks[index].endTime
+        ? [{ date: day.toISOString(), allDay: false, startTime: blocks[index].endTime, endTime: block.startTime, label: "Przerwa" }]
+        : [],
     );
-    const work = custom ?? regular;
     const dayOffs =
       specialist.timeOffs?.filter(
         (item) => dateKey(new Date(item.date)) === key,
       ) ?? [];
-    if (!work || dayOffs.some((item) => item.allDay)) return null;
+    if (!blocks.length || dayOffs.some((item) => item.allDay)) return null;
     return {
-      startTime: work.startTime,
-      endTime: work.endTime,
-      timeOffs: dayOffs,
+      startTime: blocks[0].startTime,
+      endTime: blocks[blocks.length - 1].endTime,
+      timeOffs: [...gaps, ...dayOffs.map((item) => ({ ...item, label: "Nieobecność" }))],
     };
   }
 
@@ -1167,7 +1171,7 @@ export function AppointmentCalendar({
                           className="pointer-events-none absolute inset-x-0 z-[2] flex items-center justify-center bg-zinc-200/70 text-xs text-zinc-500 dark:bg-zinc-800/70"
                           style={{ top, height }}
                         >
-                          Nieobecność
+                          {item.label}
                         </div>
                       );
                     })}

@@ -3,8 +3,13 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireAuth, requireStrictRole } from "@/lib/api-helpers";
 import { logAudit } from "@/lib/audit";
+import { blocksProblem } from "@/lib/rooms";
+import { syncSpecialistRooms } from "@/lib/rooms-server";
+import { customDayRoomWarnings, weeklyRoomWarnings } from "@/lib/schedule-room-warnings";
 
 const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const RoomId = z.string().min(1).nullable().optional();
 
 const WorkDaysSchema = z.object({
   workDays: z
@@ -13,9 +18,10 @@ const WorkDaysSchema = z.object({
         weekday: z.number().int().min(0).max(6),
         startTime: z.string().regex(TIME_REGEX, "Niepoprawna godzina rozpoczęcia"),
         endTime: z.string().regex(TIME_REGEX, "Niepoprawna godzina zakończenia"),
+        roomId: RoomId,
       }),
     )
-    .max(7),
+    .max(42),
 });
 
 const TimeOffSchema = z.object({
@@ -32,8 +38,16 @@ const CustomWorkDaysSchema = z.object({
     .array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Niepoprawna data"))
     .min(1, "Wybierz co najmniej jeden dzień")
     .max(366),
-  startTime: z.string().regex(TIME_REGEX, "Niepoprawna godzina rozpoczęcia"),
-  endTime: z.string().regex(TIME_REGEX, "Niepoprawna godzina zakończenia"),
+  blocks: z
+    .array(
+      z.object({
+        startTime: z.string().regex(TIME_REGEX, "Niepoprawna godzina rozpoczęcia"),
+        endTime: z.string().regex(TIME_REGEX, "Niepoprawna godzina zakończenia"),
+        roomId: RoomId,
+      }),
+    )
+    .min(1)
+    .max(6),
 });
 
 const TimeOffDaysSchema = z.object({
@@ -48,10 +62,17 @@ const TimeOffDaysSchema = z.object({
 async function ensureSpecialist(id: string, locationScopeId: string | null) {
   const specialist = await prisma.user.findFirst({
     where: { id, ...(locationScopeId ? { locationId: locationScopeId } : {}) },
-    select: { id: true, role: true, name: true },
+    select: { id: true, role: true, name: true, locationId: true },
   });
   if (!specialist || specialist.role !== "SPECIALIST") return null;
   return specialist;
+}
+
+// Gabinety w blokach muszą należeć do lokalizacji specjalisty.
+async function roomsBelong(locationId: string, blocks: { roomId?: string | null }[]) {
+  const ids = [...new Set(blocks.flatMap((b) => (b.roomId ? [b.roomId] : [])))];
+  if (!ids.length) return true;
+  return (await prisma.room.count({ where: { id: { in: ids }, locationId } })) === ids.length;
 }
 
 // GET — wzorzec tygodniowy + lista wolnych (opcjonalnie zawężona zakresem dat)
@@ -73,22 +94,27 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
   const dateFilter =
     from && to ? { gte: new Date(`${from}T00:00:00`), lte: new Date(`${to}T23:59:59`) } : undefined;
 
-  const [workDays, customWorkDays, timeOffs] = await Promise.all([
+  const [workDays, customWorkDays, timeOffs, rooms] = await Promise.all([
     prisma.specialistWorkDay.findMany({
       where: { specialistId: params.id },
-      orderBy: { weekday: "asc" },
+      orderBy: [{ weekday: "asc" }, { startTime: "asc" }],
     }),
     prisma.specialistCustomWorkDay.findMany({
       where: { specialistId: params.id, ...(dateFilter ? { date: dateFilter } : {}) },
-      orderBy: { date: "asc" },
+      orderBy: [{ date: "asc" }, { startTime: "asc" }],
     }),
     prisma.specialistTimeOff.findMany({
       where: { specialistId: params.id, ...(dateFilter ? { date: dateFilter } : {}) },
       orderBy: [{ date: "asc" }, { startTime: "asc" }],
     }),
+    prisma.room.findMany({
+      where: { locationId: specialist.locationId, isActive: true },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
   ]);
 
-  return NextResponse.json({ ok: true, workDays, customWorkDays, timeOffs });
+  return NextResponse.json({ ok: true, workDays, customWorkDays, timeOffs, rooms });
 }
 
 // PUT — zapis tygodniowego wzorca pracy (zastępuje poprzedni w całości)
@@ -109,21 +135,14 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
   if (!parsed.success)
     return NextResponse.json({ ok: false, message: "Niepoprawne dane" }, { status: 400 });
 
-  const weekdays = new Set<number>();
-  for (const day of parsed.data.workDays) {
-    if (weekdays.has(day.weekday)) {
-      return NextResponse.json(
-        { ok: false, message: "Każdy dzień tygodnia może wystąpić tylko raz" },
-        { status: 400 },
-      );
+  for (let weekday = 0; weekday < 7; weekday += 1) {
+    const problem = blocksProblem(parsed.data.workDays.filter((d) => d.weekday === weekday));
+    if (problem) {
+      return NextResponse.json({ ok: false, message: `Grafik tygodniowy: ${problem}` }, { status: 400 });
     }
-    weekdays.add(day.weekday);
-    if (day.endTime <= day.startTime) {
-      return NextResponse.json(
-        { ok: false, message: "Godzina zakończenia musi być późniejsza niż rozpoczęcia" },
-        { status: 400 },
-      );
-    }
+  }
+  if (!(await roomsBelong(specialist.locationId, parsed.data.workDays))) {
+    return NextResponse.json({ ok: false, message: "Wybrany gabinet nie należy do lokalizacji specjalisty" }, { status: 400 });
   }
 
   await prisma.$transaction([
@@ -134,9 +153,11 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
         weekday: day.weekday,
         startTime: day.startTime,
         endTime: day.endTime,
+        roomId: day.roomId ?? null,
       })),
     }),
   ]);
+  await syncSpecialistRooms(params.id);
 
   await logAudit({
     actorId: user!.id,
@@ -148,10 +169,11 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
 
   const workDays = await prisma.specialistWorkDay.findMany({
     where: { specialistId: params.id },
-    orderBy: { weekday: "asc" },
+    orderBy: [{ weekday: "asc" }, { startTime: "asc" }],
   });
 
-  return NextResponse.json({ ok: true, workDays });
+  const warnings = await weeklyRoomWarnings(params.id, parsed.data.workDays);
+  return NextResponse.json({ ok: true, workDays, warnings });
 }
 
 // POST — dodanie niestandardowych dni pracy albo dnia/godzin wolnych
@@ -177,51 +199,43 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
         { status: 400 },
       );
     }
-    if (parsed.data.endTime <= parsed.data.startTime) {
-      return NextResponse.json(
-        { ok: false, message: "Godzina zakończenia musi być późniejsza niż rozpoczęcia" },
-        { status: 400 },
-      );
+    const problem = blocksProblem(parsed.data.blocks);
+    if (problem) {
+      return NextResponse.json({ ok: false, message: `Niestandardowe dni: ${problem}` }, { status: 400 });
+    }
+    if (!(await roomsBelong(specialist.locationId, parsed.data.blocks))) {
+      return NextResponse.json({ ok: false, message: "Wybrany gabinet nie należy do lokalizacji specjalisty" }, { status: 400 });
     }
 
     const dates = [...new Set(parsed.data.dates)];
-    const customWorkDays = await prisma.$transaction(
-      dates.map((date) => {
-        const normalizedDate = new Date(`${date}T00:00:00.000Z`);
-        return prisma.specialistCustomWorkDay.upsert({
-          where: {
-            specialistId_date: {
-              specialistId: params.id,
-              date: normalizedDate,
-            },
-          },
-          create: {
+    const days = dates.map((date) => new Date(`${date}T00:00:00.000Z`));
+    // Zapis zastępuje wszystkie bloki wybranych dni.
+    await prisma.$transaction([
+      prisma.specialistCustomWorkDay.deleteMany({ where: { specialistId: params.id, date: { in: days } } }),
+      prisma.specialistCustomWorkDay.createMany({
+        data: days.flatMap((date) =>
+          parsed.data.blocks.map((block) => ({
             specialistId: params.id,
-            date: normalizedDate,
-            startTime: parsed.data.startTime,
-            endTime: parsed.data.endTime,
-          },
-          update: {
-            startTime: parsed.data.startTime,
-            endTime: parsed.data.endTime,
-          },
-        });
+            date,
+            startTime: block.startTime,
+            endTime: block.endTime,
+            roomId: block.roomId ?? null,
+          })),
+        ),
       }),
-    );
+    ]);
+    await syncSpecialistRooms(params.id);
 
     await logAudit({
       actorId: user!.id,
       action: "UPDATE",
       entity: "SpecialistCustomWorkDay",
       entityId: params.id,
-      data: {
-        dates,
-        startTime: parsed.data.startTime,
-        endTime: parsed.data.endTime,
-      },
+      data: { dates, blocks: parsed.data.blocks },
     });
 
-    return NextResponse.json({ ok: true, customWorkDays });
+    const warnings = await customDayRoomWarnings(params.id, dates, parsed.data.blocks);
+    return NextResponse.json({ ok: true, warnings });
   }
 
   if (json?.action === "CREATE_TIME_OFF_DAYS") {
@@ -341,6 +355,7 @@ export async function DELETE(req: Request, props: { params: Promise<{ id: string
     }
 
     await prisma.specialistCustomWorkDay.delete({ where: { id: customWorkDayId } });
+    await syncSpecialistRooms(params.id);
 
     await logAudit({
       actorId: user!.id,

@@ -31,6 +31,7 @@ export async function GET(_req: Request, props: { params: Promise<{ id: string }
     include: {
       patient: { select: PATIENT_PUBLIC_SELECT },
       service: { include: { suggestedProducts: { include: { product: true } } } },
+      room: { select: { name: true } },
       consumptions: { include: { product: true, warehouse: true } },
       payments: true,
     },

@@ -29,6 +29,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatPLNFromGrosze } from "@/lib/money";
+import { useConfirm } from "@/components/confirm-provider";
+import { RoomField } from "@/components/room-select";
+import { sendBooking } from "@/lib/booking-request";
 import { AdminBookAppointmentDialog } from "@/components/admin-book-appointment-dialog";
 import {
   ApprovalBadge,
@@ -135,6 +138,9 @@ export default function AdminVisitsPage({
   const [reservationEnd, setReservationEnd] = React.useState("09:30");
   const [reservationNote, setReservationNote] = React.useState("");
   const [savingReservation, setSavingReservation] = React.useState(false);
+  const confirm = useConfirm();
+  // undefined = gabinet z grafiku, null = bez gabinetu.
+  const [reservationRoomId, setReservationRoomId] = React.useState<string | null | undefined>(undefined);
 
   // Zakres danych dla widoku kalendarza (siatka 6 tygodni)
   const calendarRange = React.useMemo(() => {
@@ -327,6 +333,7 @@ export default function AdminVisitsPage({
           ? specialistFilter
           : (specialists[0]?.id ?? "")),
     );
+    setReservationRoomId(undefined);
     setReservationOpen(true);
   }
 
@@ -342,19 +349,16 @@ export default function AdminVisitsPage({
       return toast.error("Godzina zakończenia musi być późniejsza.");
     setSavingReservation(true);
     try {
-      const response = await fetch("/api/admin/appointments", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          reservation: true,
-          specialistId: specialist.id,
-          locationId: specialist.locationId,
-          startsAt: startsAt.toISOString(),
-          durationMin,
-          note: reservationNote,
-        }),
+      const { res: response, out: result, cancelled } = await sendBooking(confirm, "/api/admin/appointments", "POST", {
+        reservation: true,
+        specialistId: specialist.id,
+        locationId: specialist.locationId,
+        startsAt: startsAt.toISOString(),
+        durationMin,
+        note: reservationNote,
+        roomId: reservationRoomId,
       });
-      const result = await response.json().catch(() => ({}));
+      if (cancelled) return;
       if (!response.ok || !result?.ok) {
         toast.error(result?.message || "Nie udało się zarezerwować czasu.");
         return;
@@ -394,16 +398,15 @@ export default function AdminVisitsPage({
       },
       false,
     );
-    const response = await fetch(`/api/admin/appointments/${appointment.id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        startsAt: startsAt.toISOString(),
-        endsAt: endsAt.toISOString(),
-        specialistId,
-      }),
+    const { res: response, out: result, cancelled } = await sendBooking(confirm, `/api/admin/appointments/${appointment.id}`, "PATCH", {
+      startsAt: startsAt.toISOString(),
+      endsAt: endsAt.toISOString(),
+      specialistId,
     });
-    const result = await response.json().catch(() => ({}));
+    if (cancelled) {
+      mutate({ ...data, appointments: previous }, false);
+      return;
+    }
     if (!response.ok || !result?.ok) {
       mutate({ ...data, appointments: previous }, false);
       toast.error(result?.message || "Nie udało się przesunąć wizyty.");
@@ -1076,6 +1079,16 @@ export default function AdminVisitsPage({
                 />
               </div>
             </div>
+            <RoomField
+              locationId={bookingSpecialists.find((item: any) => item.id === reservationSpecialistId)?.locationId ?? ""}
+              specialistId={reservationSpecialistId}
+              startsAt={`${reservationDate}T${reservationStart}:00`}
+              durationMin={Math.round(
+                (+new Date(`${reservationDate}T${reservationEnd}:00`) - +new Date(`${reservationDate}T${reservationStart}:00`)) / 60_000,
+              )}
+              value={reservationRoomId}
+              onChange={setReservationRoomId}
+            />
             <div className="space-y-2">
               <Label>Notatka (opcjonalnie)</Label>
               <Input

@@ -146,6 +146,7 @@ const NAV: NavItem[] = [
       { label: "Przeszłe wizyty", permission: "appointments", icon: <span>🗂️</span>, href: "/admin/visits/past", staffOnly: true },
     ],
   },
+  { label: "Gabinety", permission: "rooms", icon: <span className="text-lg">🚪</span> },
   { label: "Specjaliści", permission: "specialists", icon: <span className="text-lg">👩‍⚕️</span> },
   { label: "Pacjenci", permission: "patients", icon: <span className="text-lg">👥</span> },
   { label: "POS - Sprzedaż", permission: "pos", icon: <span className="text-lg">🛒</span> },

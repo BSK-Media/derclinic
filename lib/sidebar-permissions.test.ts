@@ -24,7 +24,7 @@ describe("uprawnienie logs (dziennik zdarzeń) — tylko administrator", () => {
     expect(hasSidebarPermission("RECEPTION", stored, "logs")).toBe(false);
     expect(hasSidebarPermission("SPECIALIST", stored, "logs")).toBe(false);
     // pozostałe uprawnienia zostają
-    expect(normalizeSidebarPermissions("RECEPTION", stored)).toEqual(["today", "appointments", "specialists", "patients", "chat", "vouchers", "packages"]);
+    expect(normalizeSidebarPermissions("RECEPTION", stored)).toEqual(["today", "appointments", "specialists", "patients", "chat", "vouchers", "packages", "rooms"]);
   });
 
   it("ścieżki strony i API wymagają uprawnienia logs (middleware blokuje resztę)", () => {

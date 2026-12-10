@@ -2,10 +2,11 @@ import type { Prisma } from "@prisma/client";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal";
 import { prisma } from "@/lib/prisma";
 import { parseDateInput, warsawWallTimeToUtc } from "@/lib/warsaw-time";
-import { busyRangesForWarsawDay, computeFreeSlots, slotToUtc } from "@/lib/public-booking";
+import { busyRangesForWarsawDay, computeFreeSlots, slotToUtc, timeToMinutes } from "@/lib/public-booking";
 import { maxRedeemablePoints, redeemLoyaltyPoints, discountForPoints } from "@/lib/loyalty";
 import { resolvePaymentDue, type PaymentChoice } from "@/lib/booking-payment";
 import { logAudit, formatWarsaw, type AuditActor } from "@/lib/audit";
+import { onlineRoomPicker } from "@/lib/rooms-server";
 import { heldRanges } from "@/lib/booking-hold-server";
 
 // Rezerwacja online, krok po kroku:
@@ -116,7 +117,7 @@ type Entities = Exclude<Awaited<ReturnType<typeof resolveBookingEntities>>, { er
 export async function assertSlotFree(
   db: Prisma.TransactionClient | typeof prisma,
   entities: Entities,
-  payload: Pick<BookingPayload, "specialistId" | "time">,
+  payload: Pick<BookingPayload, "locationId" | "specialistId" | "serviceId" | "time">,
   options: { now?: Date; exceptHoldId?: string } = {},
 ) {
   const { dateParam, service, specialist } = entities;
@@ -129,7 +130,7 @@ export async function assertSlotFree(
   const [customWorkDays, timeOffs, appointments, holds] = await Promise.all([
     db.specialistCustomWorkDay.findMany({
       where: { specialistId: payload.specialistId, date: { gte: dayStartCheck, lte: dayEndCheck } },
-      select: { date: true, startTime: true, endTime: true },
+      select: { date: true, startTime: true, endTime: true, roomId: true },
     }),
     db.specialistTimeOff.findMany({
       where: { specialistId: payload.specialistId, date: { gte: dayStartCheck, lte: dayEndCheck } },
@@ -154,7 +155,12 @@ export async function assertSlotFree(
     dateParam.month,
     dateParam.day,
   );
+  const picker = await onlineRoomPicker(db, payload.locationId, payload.serviceId, dayStartCheck, dayEndCheck, {
+    holdId: options.exceptHoldId,
+  });
+  const roomFor = picker?.(dateParam, { workDays: specialist.workDays, customWorkDays });
   const freeSlots = computeFreeSlots({
+    isSlotAllowed: roomFor ? (start, end) => roomFor(start, end) !== null : undefined,
     ...dateParam,
     durationMin: service.durationMin,
     workDays: specialist.workDays,
@@ -170,7 +176,9 @@ export async function assertSlotFree(
 
   const startsAt = slotToUtc(dateParam.year, dateParam.month, dateParam.day, payload.time);
   const endsAt = new Date(startsAt.getTime() + service.durationMin * 60 * 1000);
-  return { startsAt, endsAt };
+  const startMinutes = timeToMinutes(payload.time);
+  const roomId = roomFor?.(startMinutes, startMinutes + service.durationMin) ?? null;
+  return { startsAt, endsAt, roomId };
 }
 
 /**
@@ -220,7 +228,7 @@ export async function finalizeBooking(
   const now = options.now ?? new Date();
 
   return prisma.$transaction(async (tx) => {
-    const { startsAt, endsAt } = await assertSlotFree(tx, entities, payload, { now, exceptHoldId: options.holdId });
+    const { startsAt, endsAt, roomId } = await assertSlotFree(tx, entities, payload, { now, exceptHoldId: options.holdId });
 
     const normalizedPhone = normalizePhone(payload.phone);
     const patientName = `${payload.firstName} ${payload.lastName}`.replace(/\s+/g, " ").trim();
@@ -402,6 +410,7 @@ export async function finalizeBooking(
         specialistId,
         locationId,
         serviceId,
+        roomId,
         startsAt,
         endsAt,
         priceEstimate: service.price,

@@ -2,6 +2,7 @@ import { comparePolish } from "@/lib/patient-search";
 import { NextResponse, after } from "next/server";
 import { appBaseUrl, notifyAppointmentBooked } from "@/lib/email-notifications";
 import { PATIENT_PUBLIC_SELECT } from "@/lib/patient-select";
+import { bookingWarnings, roomOptions } from "@/lib/rooms-server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import {
@@ -91,6 +92,7 @@ export async function GET(req: Request) {
           consumptions: { include: { product: true, warehouse: true } },
           payments: true,
           location: { select: { id: true, name: true } },
+          room: { select: { id: true, name: true } },
         },
         take: 500,
       }),
@@ -185,6 +187,10 @@ const CreateSchema = z
     priceEstimate: z.number().int().optional().nullable(),
     note: z.string().optional().or(z.literal("")),
     locationId: z.string().min(1),
+    // Brak pola = gabinet dobiera system (z grafiku); null = bez gabinetu.
+    roomId: z.string().min(1).nullable().optional(),
+    // Personel potwierdził umówienie mimo ostrzeżeń o kolizji.
+    force: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
     if (!value.reservation && !value.patientId && !value.newPatient) {
@@ -273,6 +279,29 @@ export async function POST(req: Request) {
       { status: 404 },
     );
   }
+  // Gabinet i kolizje sprawdzamy przed założeniem kartoteki nowego klienta.
+  const roomQuery = {
+    locationId: appointmentLocationId,
+    specialistId: parsed.data.specialistId,
+    serviceId: service.id,
+    startsAt,
+    endsAt,
+  };
+  const { options: rooms, suggestedId } = await roomOptions(prisma, roomQuery);
+  const roomId = parsed.data.roomId === undefined ? suggestedId : parsed.data.roomId;
+  if (roomId && !rooms.some((r) => r.id === roomId)) {
+    return NextResponse.json({ ok: false, message: "Wybrany gabinet nie jest dostępny w tej lokalizacji" }, { status: 400 });
+  }
+  if (!parsed.data.force) {
+    const warnings = await bookingWarnings(prisma, { ...roomQuery, roomId });
+    if (warnings.length) {
+      return NextResponse.json(
+        { ok: false, needsConfirm: true, warnings, message: warnings.join(" ") },
+        { status: 409 },
+      );
+    }
+  }
+
   const standardPrice = service.price;
   const finalPrice =
     parsed.data.priceFinal ?? parsed.data.priceEstimate ?? standardPrice;
@@ -337,6 +366,8 @@ export async function POST(req: Request) {
       specialistId: parsed.data.specialistId,
       locationId: appointmentLocationId,
       serviceId: service.id,
+      roomId,
+      roomManual: parsed.data.roomId !== undefined && parsed.data.roomId !== suggestedId,
       startsAt,
       endsAt,
       approvalStatus: "PENDING",

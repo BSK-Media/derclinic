@@ -295,6 +295,7 @@ model Location {
   patients     Patient[]
   warehouses   Warehouse[]
   retailSales  RetailSale[]
+  rooms        Room[]
 
   @@index([name])
 }
@@ -326,6 +327,7 @@ model Service {
   legacyPriceFrom Int? @map("priceFrom") @ignore
 
   suggestedProducts     ServiceSuggestedProduct[]
+  rooms                 RoomService[]
   appointments          Appointment[]
   packageTemplates      PackageTemplate[]
   patientPackageItems   PatientPackageItem[]
@@ -442,6 +444,39 @@ model SpecialistWarehouse {
 
 // Tygodniowy wzorzec pracy specjalisty — dni tygodnia i godziny,
 // w których pracownik jest zazwyczaj dostępny.
+// Gabinet w lokalizacji. Zajętość wynika wyłącznie z wizyt i rezerwacji czasu (lib/rooms.ts).
+model Room {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  locationId String
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  name     String
+  isActive Boolean @default(true)
+  // Godziny dostępności: [{ weekday: 0-6 (0 = poniedziałek), startTime: "08:00", endTime: "20:00" }].
+  openingHours Json @default("[]")
+
+  services       RoomService[]
+  appointments   Appointment[]
+  workDays       SpecialistWorkDay[]
+  customWorkDays SpecialistCustomWorkDay[]
+
+  @@unique([locationId, name])
+}
+
+// Usługa przypisana do gabinetu. Usługę bez żadnego przypisania w lokalizacji można wykonać w każdym gabinecie.
+model RoomService {
+  roomId    String
+  room      Room    @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  serviceId String
+  service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([roomId, serviceId])
+  @@index([serviceId])
+}
+
 model SpecialistWorkDay {
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
@@ -453,8 +488,11 @@ model SpecialistWorkDay {
   weekday   Int // 0 = poniedziałek ... 6 = niedziela
   startTime String // np. "08:00"
   endTime   String // np. "16:00"
+  // Domyślny gabinet w tym bloku — tylko podpowiedź przy wizycie, niczego nie rezerwuje.
+  roomId    String?
+  room      Room?   @relation(fields: [roomId], references: [id], onDelete: SetNull)
 
-  @@unique([specialistId, weekday])
+  @@unique([specialistId, weekday, startTime])
   @@index([specialistId])
 }
 
@@ -471,8 +509,11 @@ model SpecialistCustomWorkDay {
   date      DateTime // dzień pracy (godzina 00:00)
   startTime String // np. "10:00"
   endTime   String // np. "21:00"
+  // Domyślny gabinet w tym bloku — tylko podpowiedź przy wizycie, niczego nie rezerwuje.
+  roomId    String?
+  room      Room?   @relation(fields: [roomId], references: [id], onDelete: SetNull)
 
-  @@unique([specialistId, date])
+  @@unique([specialistId, date, startTime])
   @@index([specialistId, date])
 }
 
@@ -610,6 +651,11 @@ model Appointment {
   locationId String   @default("grodzisk-mazowiecki")
   location   Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
 
+  // Gabinet wizyty. roomManual = wybrany ręcznie, więc zmiana grafiku go nie przenosi.
+  roomId     String?
+  room       Room?   @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  roomManual Boolean @default(false)
+
   serviceId         String
   service           Service @relation(fields: [serviceId], references: [id], onDelete: Restrict)
   customServiceName String?
@@ -702,6 +748,7 @@ model Appointment {
   paymentRequests        PaymentRequest[]
 
   @@index([specialistId, startsAt])
+  @@index([roomId, startsAt])
   @@index([locationId, startsAt])
   @@index([patientId, startsAt])
   @@index([status])
@@ -1262,6 +1309,8 @@ model BookingHold {
   specialistId String
   startsAt     DateTime
   endsAt       DateTime
+  // Gabinet zatrzymany razem z terminem (null, gdy lokalizacja nie ma gabinetów).
+  roomId       String?
 
   payload Json
 

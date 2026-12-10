@@ -41,6 +41,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
 
 export const AUDIT_ENTITY_LABELS: Record<string, string> = {
   Appointment: "Wizyta",
+  Room: "Gabinet",
   AppointmentApproval: "Akceptacja wizyty",
   AppointmentPhoto: "Zdjęcia z wizyty",
   AppointmentLoyaltyReconcile: "Punkty lojalnościowe wizyty",

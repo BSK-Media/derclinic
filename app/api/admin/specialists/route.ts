@@ -78,11 +78,9 @@ export async function GET() {
     ok: true,
     specialists: specialists.map((specialist) => {
       const { workDays, customWorkDays, timeOffs, ...profile } = specialist;
-      const scheduledWork = customWorkDays[0] ?? workDays[0];
-      const isWithinWorkingHours = Boolean(
-        scheduledWork &&
-          scheduleContext.time >= scheduledWork.startTime &&
-          scheduleContext.time < scheduledWork.endTime,
+      const blocks = customWorkDays.length ? customWorkDays : workDays;
+      const isWithinWorkingHours = blocks.some(
+        (block) => scheduleContext.time >= block.startTime && scheduleContext.time < block.endTime,
       );
       const isDuringTimeOff = timeOffs.some(
         (timeOff) =>

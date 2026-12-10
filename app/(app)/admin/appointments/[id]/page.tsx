@@ -26,6 +26,8 @@ import { AppointmentPhotos } from "@/components/appointment-photos";
 import { DayVisitsPayment } from "@/components/day-visits-payment";
 import { CashChange } from "@/components/cash-change";
 import { AppointmentSpecialistSelect } from "@/components/appointment-specialist-select";
+import { AppointmentRoomSelect } from "@/components/appointment-room-select";
+import { sendBooking } from "@/lib/booking-request";
 import { AppointmentConsentCard } from "@/components/appointment-consent-card";
 import { AppointmentPaymentRequestCard } from "@/components/appointment-payment-request-card";
 import { ConsumptionReviewDialog } from "@/components/consumption-review-dialog";
@@ -209,17 +211,13 @@ export default function AdminAppointmentDetail() {
     if (status === "AWAITING") {
       return toast.error("Wybierz status: Zakończona, Odwołana albo Nieobecność pacjenta.");
     }
-    const res = await fetch(`/api/admin/appointments/${id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        status,
-        priceFinal: priceFinal ? parsePLNToGrosze(priceFinal) : null,
-        priceEstimate: priceEstimate ? parsePLNToGrosze(priceEstimate) : null,
-        ...(serviceId && serviceId !== appt.serviceId ? { serviceId } : {}),
-      }),
+    const { res, out, cancelled } = await sendBooking(confirm, `/api/admin/appointments/${id}`, "PATCH", {
+      status,
+      priceFinal: priceFinal ? parsePLNToGrosze(priceFinal) : null,
+      priceEstimate: priceEstimate ? parsePLNToGrosze(priceEstimate) : null,
+      ...(serviceId && serviceId !== appt.serviceId ? { serviceId } : {}),
     });
-    const out = await res.json().catch(() => ({}));
+    if (cancelled) return;
     if (!res.ok || !out?.ok) return toast.error(out?.message || "Błąd");
     toast.success("Zapisano");
     // Po oznaczeniu wizyty jako zakończonej od razu pytamy o zużycie preparatów.
@@ -581,6 +579,16 @@ export default function AdminAppointmentDetail() {
             onChanged={() => mutate()}
           />{" "}
           • Status: {appointmentStatusLabel(appointmentIsAwaiting ? "AWAITING" : appt.status)}
+        </div>
+        <div className="text-sm text-zinc-600 dark:text-zinc-300">
+          <AppointmentRoomSelect
+            key={appt.room?.id ?? "none"}
+            appointmentId={id}
+            currentId={appt.room?.id ?? null}
+            currentName={appt.room?.name ?? null}
+            options={data?.roomOptions ?? []}
+            onChanged={() => mutate()}
+          />
         </div>
       </Card>
 

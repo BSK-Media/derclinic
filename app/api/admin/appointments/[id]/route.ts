@@ -10,6 +10,7 @@ import {
   notifyAppointmentChanged,
 } from "@/lib/email-notifications";
 import { PATIENT_PUBLIC_SELECT } from "@/lib/patient-select";
+import { bookingWarnings, FREEING_STATUSES, roomOptions } from "@/lib/rooms-server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import {
@@ -55,6 +56,7 @@ export async function GET(_req: Request, props: { params: Promise<{ id: string }
         },
       },
       payments: true,
+      room: { select: { id: true, name: true } },
     },
   });
 
@@ -147,8 +149,18 @@ export async function GET(_req: Request, props: { params: Promise<{ id: string }
   const usableVouchers = benefits.vouchers.filter((v) => !voucherProblem(v));
   const usablePackages = benefits.packages.filter((p) => !packageProblem(p));
 
+  const { options: roomChoices } = await roomOptions(prisma, {
+    locationId: appt.locationId,
+    specialistId: appt.specialistId,
+    serviceId: appt.serviceId,
+    startsAt: appt.startsAt,
+    endsAt: appt.endsAt,
+    excludeAppointmentId: appt.id,
+  });
+
   return NextResponse.json({
     ok: true,
+    roomOptions: roomChoices,
     appointment: apptWithLots,
     patientVouchers: usableVouchers,
     patientPackages: usablePackages,
@@ -184,6 +196,10 @@ const PatchSchema = z.object({
   specialistId: z.string().min(1).optional(),
   // Zmiana usługi — dozwolona tylko dla wizyt o statusie Zaplanowana
   serviceId: z.string().min(1).optional(),
+  // Ręczny wybór gabinetu (null = bez gabinetu).
+  roomId: z.string().min(1).nullable().optional(),
+  // Personel potwierdził zmianę mimo ostrzeżeń o kolizji.
+  force: z.boolean().optional(),
 });
 
 const DeleteSchema = z.object({
@@ -219,6 +235,8 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
       priceEstimate: true,
       note: true,
       deletedAt: true,
+      roomId: true,
+      roomManual: true,
       patient: { select: { name: true } },
       service: { select: { name: true } },
     },
@@ -309,9 +327,54 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
     );
   }
 
+  // Gabinet i kolizje — tylko gdy zmienia się coś, co wpływa na zajętość.
+  const finalEndsAt = newEnds ?? existing.endsAt;
+  const finalSpecialistId = parsed.data.specialistId ?? existing.specialistId;
+  const finalServiceId = serviceChange?.serviceId ?? existing.serviceId;
+  const finalStatus = parsed.data.status ?? existing.status;
+  const frees = (status: string) => (FREEING_STATUSES as readonly string[]).includes(status);
+  const slotChanged =
+    finalStartsAt.getTime() !== existing.startsAt.getTime() ||
+    finalEndsAt.getTime() !== existing.endsAt.getTime() ||
+    finalSpecialistId !== existing.specialistId ||
+    finalServiceId !== existing.serviceId ||
+    (frees(existing.status) && !frees(finalStatus));
+  const roomChosen = parsed.data.roomId !== undefined && parsed.data.roomId !== existing.roomId;
+  let roomId = existing.roomId;
+  if (!frees(finalStatus) && (slotChanged || roomChosen)) {
+    const roomQuery = {
+      locationId: existing.locationId,
+      specialistId: finalSpecialistId,
+      serviceId: finalServiceId,
+      startsAt: finalStartsAt,
+      endsAt: finalEndsAt,
+      excludeAppointmentId: existing.id,
+    };
+    const { options: rooms, suggestedId } = await roomOptions(prisma, roomQuery);
+    if (roomChosen) {
+      roomId = parsed.data.roomId ?? null;
+      if (roomId && !rooms.some((r) => r.id === roomId)) {
+        return NextResponse.json({ ok: false, message: "Wybrany gabinet nie jest dostępny w tej lokalizacji" }, { status: 400 });
+      }
+    } else if (!existing.roomManual && finalStartsAt.getTime() > now.getTime()) {
+      roomId = suggestedId;
+    }
+    if (!parsed.data.force) {
+      const warnings = await bookingWarnings(prisma, { ...roomQuery, roomId });
+      if (warnings.length) {
+        return NextResponse.json(
+          { ok: false, needsConfirm: true, warnings, message: warnings.join(" ") },
+          { status: 409 },
+        );
+      }
+    }
+  }
+
   const appt = await prisma.appointment.update({
     where: { id: params.id },
     data: {
+      roomId,
+      roomManual: roomChosen ? true : undefined,
       status: parsed.data.status as any,
       ...(parsed.data.status !== undefined &&
       parsed.data.status !== existing.status
@@ -369,6 +432,7 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
     summary: `${changes?.status ? "Zmiana statusu wizyty" : "Zmiana wizyty"} ${existing.patient.name} · ${existing.service.name} (${formatWarsaw(existing.startsAt)}): ${describeAppointmentChanges(changes)}`,
     data: {
       ...parsed.data,
+      roomId: appt.roomId,
       patient: existing.patient.name,
       changes,
       // zmiana statusu zeruje decyzję o akceptacji wizyty

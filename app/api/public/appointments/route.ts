@@ -146,7 +146,7 @@ export async function POST(req: Request) {
 
   try {
     const now = new Date();
-    const { startsAt, endsAt } = await assertSlotFree(prisma, entities, payload, { now });
+    const { startsAt, endsAt, roomId } = await assertSlotFree(prisma, entities, payload, { now });
     const pricing = await computePricing(prisma, payload, entities.service, patientAuth?.id ?? null);
 
     const baseUrl = appBaseUrl(req);
@@ -189,6 +189,7 @@ export async function POST(req: Request) {
         specialistId: payload.specialistId,
         startsAt,
         endsAt,
+        roomId,
         payload: payload as unknown as object,
         amount: pricing.amountDueGrosze,
         choice: pricing.effectiveChoice,

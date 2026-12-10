@@ -1,7 +1,8 @@
 import { warsawParts, warsawWallTimeToUtc } from "@/lib/warsaw-time";
 
-export type WorkDay = { weekday: number; startTime: string; endTime: string };
-export type CustomWorkDay = { date: Date | string; startTime: string; endTime: string };
+// W jednym dniu specjalista może mieć kilka bloków godzin, każdy z własnym domyślnym gabinetem.
+export type WorkDay = { weekday: number; startTime: string; endTime: string; roomId?: string | null };
+export type CustomWorkDay = { date: Date | string; startTime: string; endTime: string; roomId?: string | null };
 export type TimeOff = {
   date: Date | string;
   allDay: boolean;
@@ -38,7 +39,28 @@ export function weekdayIndexMonday0(year: number, month: number, day: number) {
   return (d.getUTCDay() + 6) % 7;
 }
 
-function workWindowForDay({
+/** Bloki pracy w danym dniu: niestandardowe zastępują w całości wzorzec tygodniowy. */
+export function blocksForDay({
+  year,
+  month,
+  day,
+  workDays,
+  customWorkDays,
+}: {
+  year: number;
+  month: number;
+  day: number;
+  workDays: WorkDay[];
+  customWorkDays: CustomWorkDay[];
+}): { startTime: string; endTime: string; roomId?: string | null }[] {
+  const dateKey = `${year}-${pad(month)}-${pad(day)}`;
+  const custom = customWorkDays.filter((item) => dateKeyOf(item.date) === dateKey);
+  const weekday = weekdayIndexMonday0(year, month, day);
+  const blocks = custom.length ? custom : workDays.filter((item) => item.weekday === weekday);
+  return [...blocks].sort((a, b) => a.startTime.localeCompare(b.startTime));
+}
+
+function workWindowsForDay({
   year,
   month,
   day,
@@ -54,13 +76,20 @@ function workWindowForDay({
   timeOffs: TimeOff[];
 }) {
   const dateKey = `${year}-${pad(month)}-${pad(day)}`;
-  const custom = customWorkDays.find((item) => dateKeyOf(item.date) === dateKey);
-  const weekday = weekdayIndexMonday0(year, month, day);
-  const regular = workDays.find((item) => item.weekday === weekday);
-  const work = custom ?? regular;
+  const blocks = blocksForDay({ year, month, day, workDays, customWorkDays });
 
   const dayOffs = timeOffs.filter((item) => dateKeyOf(item.date) === dateKey);
-  if (!work || dayOffs.some((item) => item.allDay)) return null;
+  if (!blocks.length || dayOffs.some((item) => item.allDay)) return null;
+
+  // Stykające się bloki (zmiana gabinetu bez przerwy) to dla dostępności specjalisty jeden ciągły przedział.
+  const windows: BusyRange[] = [];
+  for (const block of blocks) {
+    const start = timeToMinutes(block.startTime);
+    const end = timeToMinutes(block.endTime);
+    const last = windows[windows.length - 1];
+    if (last && start <= last.endMinutes) last.endMinutes = Math.max(last.endMinutes, end);
+    else windows.push({ startMinutes: start, endMinutes: end });
+  }
 
   const blockedRanges = dayOffs
     .filter((item) => !item.allDay && item.startTime && item.endTime)
@@ -69,11 +98,7 @@ function workWindowForDay({
       end: timeToMinutes(item.endTime!),
     }));
 
-  return {
-    startMinutes: timeToMinutes(work.startTime),
-    endMinutes: timeToMinutes(work.endTime),
-    blockedRanges,
-  };
+  return { windows, blockedRanges };
 }
 
 /** Czy specjalista pracuje w danym dniu (grafik tygodniowy lub niestandardowy dzień pracy, bez całodniowego wolnego). */
@@ -85,7 +110,7 @@ export function isWorkingOnDay(input: {
   customWorkDays: CustomWorkDay[];
   timeOffs: TimeOff[];
 }) {
-  return workWindowForDay(input) !== null;
+  return workWindowsForDay(input) !== null;
 }
 
 // Zwraca dostępne godziny startu (HH:MM czasu warszawskiego) dla danego dnia.
@@ -101,6 +126,7 @@ export function computeFreeSlots({
   busyRanges,
   now,
   minLeadMinutes = 60,
+  isSlotAllowed,
 }: {
   year: number;
   month: number;
@@ -114,16 +140,18 @@ export function computeFreeSlots({
   now?: Date;
   // Ile minut wyprzedzenia wymagamy przy rezerwacji na dziś (żeby nie proponować terminu za 2 minuty).
   minLeadMinutes?: number;
+  // Dodatkowy warunek na termin, np. czy jest wolny pasujący gabinet.
+  isSlotAllowed?: (startMinutes: number, endMinutes: number) => boolean;
 }): string[] {
-  const window = workWindowForDay({ year, month, day, workDays, customWorkDays, timeOffs });
-  if (!window) return [];
+  const dayWindows = workWindowsForDay({ year, month, day, workDays, customWorkDays, timeOffs });
+  if (!dayWindows) return [];
 
-  let minStartMinutes = window.startMinutes;
+  let minStartMinutes = 0;
   if (now) {
     const nowParts = warsawParts(now);
     const isToday = nowParts.year === year && nowParts.month === month && nowParts.day === day;
     if (isToday) {
-      minStartMinutes = Math.max(minStartMinutes, nowParts.hour * 60 + nowParts.minute + minLeadMinutes);
+      minStartMinutes = nowParts.hour * 60 + nowParts.minute + minLeadMinutes;
     } else {
       const nowAsDayNumber = nowParts.year * 10000 + nowParts.month * 100 + nowParts.day;
       const dayAsNumber = year * 10000 + month * 100 + day;
@@ -132,14 +160,17 @@ export function computeFreeSlots({
   }
 
   const slots: string[] = [];
-  for (let start = window.startMinutes; start + durationMin <= window.endMinutes; start += stepMin) {
-    if (start < minStartMinutes) continue;
-    const end = start + durationMin;
-    const overlapsBlocked = window.blockedRanges.some((r) => start < r.end && end > r.start);
-    if (overlapsBlocked) continue;
-    const overlapsBusy = busyRanges.some((r) => start < r.endMinutes && end > r.startMinutes);
-    if (overlapsBusy) continue;
-    slots.push(minutesToTime(start));
+  for (const window of dayWindows.windows) {
+    for (let start = window.startMinutes; start + durationMin <= window.endMinutes; start += stepMin) {
+      if (start < minStartMinutes) continue;
+      const end = start + durationMin;
+      const overlapsBlocked = dayWindows.blockedRanges.some((r) => start < r.end && end > r.start);
+      if (overlapsBlocked) continue;
+      const overlapsBusy = busyRanges.some((r) => start < r.endMinutes && end > r.startMinutes);
+      if (overlapsBusy) continue;
+      if (isSlotAllowed && !isSlotAllowed(start, end)) continue;
+      slots.push(minutesToTime(start));
+    }
   }
   return slots;
 }

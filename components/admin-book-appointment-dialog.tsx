@@ -20,6 +20,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatPLNFromGrosze, parsePLNToGrosze } from "@/lib/money";
+import { useConfirm } from "@/components/confirm-provider";
+import { RoomField } from "@/components/room-select";
+import { sendBooking } from "@/lib/booking-request";
 import { useAuth } from "@/components/auth-provider";
 import { LocationSelect, useLocationOptions } from "@/components/location-select";
 import { NEW_PATIENT, PatientPicker } from "@/components/patient-picker";
@@ -74,6 +77,10 @@ export function AdminBookAppointmentDialog({
   const [saving, setSaving] = React.useState(false);
   const [marketing, setMarketing] = React.useState<MarketingConsentValue>(EMPTY_MARKETING_CONSENT);
 
+  const confirm = useConfirm();
+  // undefined = gabinet dobiera system (z grafiku), null = bez gabinetu.
+  const [roomId, setRoomId] = React.useState<string | null | undefined>(undefined);
+
   const isNewPatient = patientId === NEW_PATIENT;
 
   React.useEffect(() => {
@@ -96,6 +103,7 @@ export function AdminBookAppointmentDialog({
     setServiceId("");
     setPriceFinal("");
     setNote("");
+    setRoomId(undefined);
     setMarketing(EMPTY_MARKETING_CONSENT);
     const defaultSpecialistLocation = specialists.find(
       (specialist) => specialist.id === defaultSpecialistId,
@@ -170,29 +178,26 @@ export function AdminBookAppointmentDialog({
     }
     setSaving(true);
     try {
-      const res = await fetch("/api/admin/appointments", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          patientId: isNewPatient ? null : patientId,
-          newPatient: isNewPatient
-            ? {
-                firstName: newFirstName.trim(),
-                lastName: newLastName.trim(),
-                phone: newPhone.trim(),
-                email: newEmail.trim() || undefined,
-              }
-            : null,
-          specialistId,
-          serviceId,
-          startsAt: new Date(startsAt).toISOString(),
-          durationMin,
-          priceFinal: priceFinal ? parsePLNToGrosze(priceFinal) : null,
-          note,
-          locationId,
-        }),
+      const { res, out, cancelled } = await sendBooking(confirm, "/api/admin/appointments", "POST", {
+        patientId: isNewPatient ? null : patientId,
+        newPatient: isNewPatient
+          ? {
+              firstName: newFirstName.trim(),
+              lastName: newLastName.trim(),
+              phone: newPhone.trim(),
+              email: newEmail.trim() || undefined,
+            }
+          : null,
+        specialistId,
+        serviceId,
+        startsAt: new Date(startsAt).toISOString(),
+        durationMin,
+        priceFinal: priceFinal ? parsePLNToGrosze(priceFinal) : null,
+        note,
+        locationId,
+        roomId,
       });
-      const out = await res.json().catch(() => ({}));
+      if (cancelled) return;
       if (!res.ok || !out?.ok) return toast.error(out?.message || "Błąd");
       // Zgoda marketingowa z papierowego dokumentu (opcjonalnie ze skanem) — zapisywana przy kartotece pacjenta.
       if (marketing.checked && out.appointment?.patientId) {
@@ -329,6 +334,17 @@ export function AdminBookAppointmentDialog({
               type="datetime-local"
               value={startsAt}
               onChange={(e) => setStartsAt(e.target.value)}
+            />
+          </div>
+          <div className="md:col-span-2 empty:hidden">
+            <RoomField
+              locationId={locationId}
+              specialistId={specialistId}
+              serviceId={serviceId}
+              startsAt={startsAt}
+              durationMin={durationMin}
+              value={roomId}
+              onChange={setRoomId}
             />
           </div>
           <div className="space-y-2">

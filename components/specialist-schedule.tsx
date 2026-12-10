@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { blocksProblem } from "@/lib/rooms";
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json());
 
@@ -43,13 +44,68 @@ const MONTH_LABELS = [
   "Grudzień",
 ];
 
-type WorkDay = { weekday: number; startTime: string; endTime: string };
+type WorkDay = { weekday: number; startTime: string; endTime: string; roomId?: string | null };
 type CustomWorkDay = {
   id: string;
   date: string;
   startTime: string;
   endTime: string;
+  roomId?: string | null;
 };
+type Block = { startTime: string; endTime: string; roomId: string };
+type RoomOption = { id: string; name: string };
+
+// Bloki godzin jednego dnia, każdy z domyślnym gabinetem.
+function BlocksEditor({ blocks, rooms, onChange }: { blocks: Block[]; rooms: RoomOption[]; onChange: (blocks: Block[]) => void }) {
+  const update = (index: number, patch: Partial<Block>) =>
+    onChange(blocks.map((block, i) => (i === index ? { ...block, ...patch } : block)));
+  return (
+    <div className="flex flex-col gap-2">
+      {blocks.map((block, index) => (
+        <div key={index} className="flex flex-wrap items-center gap-2 text-sm">
+          <Input type="time" value={block.startTime} onChange={(e) => update(index, { startTime: e.target.value })} className="h-9 w-28" />
+          <span className="text-slate-400">–</span>
+          <Input type="time" value={block.endTime} onChange={(e) => update(index, { endTime: e.target.value })} className="h-9 w-28" />
+          {rooms.length ? (
+            <select
+              value={block.roomId}
+              onChange={(e) => update(index, { roomId: e.target.value })}
+              className="h-9 rounded-xl border border-zinc-200 bg-white px-2 text-base dark:border-zinc-800 dark:bg-zinc-950 md:text-sm"
+              aria-label="Gabinet"
+            >
+              <option value="">Bez gabinetu</option>
+              {rooms.map((room) => (
+                <option key={room.id} value={room.id}>
+                  {room.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          {blocks.length > 1 ? (
+            <Button type="button" size="sm" variant="outline" onClick={() => onChange(blocks.filter((_, i) => i !== index))} aria-label="Usuń blok">
+              ×
+            </Button>
+          ) : null}
+        </div>
+      ))}
+      {blocks.length < 6 ? (
+        <div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              const last = blocks[blocks.length - 1];
+              onChange([...blocks, { startTime: last?.endTime ?? "08:00", endTime: last && last.endTime < "20:00" ? "20:00" : "23:00", roomId: "" }]);
+            }}
+          >
+            + blok godzin
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 type TimeOff = {
   id: string;
   date: string;
@@ -111,10 +167,14 @@ export function SpecialistSchedule({ specialistId }: { specialistId: string }) {
   const customWorkDays: CustomWorkDay[] = data?.customWorkDays ?? [];
   const timeOffs: TimeOff[] = data?.timeOffs ?? [];
 
+  const rooms: RoomOption[] = data?.rooms ?? [];
+  const roomName = (roomId?: string | null) => rooms.find((r) => r.id === roomId)?.name;
+
   // ==== Tygodniowy wzorzec pracy ====
-  type PatternRow = { enabled: boolean; startTime: string; endTime: string };
+  type PatternRow = { enabled: boolean; blocks: Block[] };
+  const emptyBlock = (): Block => ({ startTime: "08:00", endTime: "16:00", roomId: "" });
   const [pattern, setPattern] = React.useState<PatternRow[]>(() =>
-    Array.from({ length: 7 }, () => ({ enabled: false, startTime: "08:00", endTime: "16:00" })),
+    Array.from({ length: 7 }, () => ({ enabled: false, blocks: [emptyBlock()] })),
   );
   const [savingPattern, setSavingPattern] = React.useState(false);
 
@@ -122,10 +182,10 @@ export function SpecialistSchedule({ specialistId }: { specialistId: string }) {
     if (!data?.ok) return;
     setPattern(
       Array.from({ length: 7 }, (_, weekday) => {
-        const found = (data.workDays as WorkDay[]).find((w) => w.weekday === weekday);
-        return found
-          ? { enabled: true, startTime: found.startTime, endTime: found.endTime }
-          : { enabled: false, startTime: "08:00", endTime: "16:00" };
+        const found = (data.workDays as WorkDay[]).filter((w) => w.weekday === weekday);
+        return found.length
+          ? { enabled: true, blocks: found.map((w) => ({ startTime: w.startTime, endTime: w.endTime, roomId: w.roomId ?? "" })) }
+          : { enabled: false, blocks: [emptyBlock()] };
       }),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -138,11 +198,8 @@ export function SpecialistSchedule({ specialistId }: { specialistId: string }) {
   async function savePattern() {
     for (let i = 0; i < 7; i++) {
       const row = pattern[i];
-      if (row.enabled && row.endTime <= row.startTime) {
-        return toast.error(
-          `${WEEKDAY_LABELS[i]}: godzina zakończenia musi być późniejsza niż rozpoczęcia`,
-        );
-      }
+      const problem = row.enabled ? blocksProblem(row.blocks) : null;
+      if (problem) return toast.error(`${WEEKDAY_LABELS[i]}: ${problem}`);
     }
     setSavingPattern(true);
     try {
@@ -150,32 +207,36 @@ export function SpecialistSchedule({ specialistId }: { specialistId: string }) {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          workDays: pattern
-            .map((row, weekday) => ({
-              weekday,
-              startTime: row.startTime,
-              endTime: row.endTime,
-              enabled: row.enabled,
-            }))
-            .filter((row) => row.enabled)
-            .map(({ weekday, startTime, endTime }) => ({ weekday, startTime, endTime })),
+          workDays: pattern.flatMap((row, weekday) =>
+            row.enabled
+              ? row.blocks.map((block) => ({ weekday, startTime: block.startTime, endTime: block.endTime, roomId: block.roomId || null }))
+              : [],
+          ),
         }),
       });
       const out = await res.json().catch(() => ({}));
       if (!res.ok || !out?.ok) return toast.error(out?.message || "Nie udało się zapisać grafiku");
       toast.success("Zapisano grafik tygodniowy");
+      showRoomWarnings(out.warnings);
       mutate();
     } finally {
       setSavingPattern(false);
     }
   }
 
+  function showRoomWarnings(warnings?: string[]) {
+    if (!warnings?.length) return;
+    const shown = warnings.slice(0, 6).join(". ");
+    const rest = warnings.length > 6 ? ` (i jeszcze ${warnings.length - 6})` : "";
+    toast.warning(`Ten sam gabinet o tej samej porze — ${shown}${rest}`, { duration: 15000 });
+  }
+
   // ==== Niestandardowe dni pracy ====
   const [showCustomWorkPanel, setShowCustomWorkPanel] = React.useState(false);
   const [selectingCustomDays, setSelectingCustomDays] = React.useState(false);
   const [selectedCustomDates, setSelectedCustomDates] = React.useState<string[]>([]);
-  const [customStart, setCustomStart] = React.useState("08:00");
-  const [customEnd, setCustomEnd] = React.useState("16:00");
+  const [customBlocks, setCustomBlocks] = React.useState<Block[]>(() => [emptyBlock()]);
+  const customHours = customBlocks.map((b) => `${b.startTime}–${b.endTime}`).join(", ");
   const [savingCustomDays, setSavingCustomDays] = React.useState(false);
   const [deletingCustomId, setDeletingCustomId] = React.useState<string | null>(null);
   const [pendingDeletion, setPendingDeletion] = React.useState<PendingDeletion | null>(null);
@@ -207,9 +268,8 @@ export function SpecialistSchedule({ specialistId }: { specialistId: string }) {
     if (selectedCustomDates.length === 0) {
       return toast.error("Wybierz co najmniej jeden dzień w kalendarzu");
     }
-    if (customEnd <= customStart) {
-      return toast.error("Godzina zakończenia musi być późniejsza niż rozpoczęcia");
-    }
+    const problem = blocksProblem(customBlocks);
+    if (problem) return toast.error(`Niestandardowe dni: ${problem}`);
 
     setSavingCustomDays(true);
     try {
@@ -219,8 +279,7 @@ export function SpecialistSchedule({ specialistId }: { specialistId: string }) {
         body: JSON.stringify({
           action: "CREATE_CUSTOM_WORK_DAYS",
           dates: selectedCustomDates,
-          startTime: customStart,
-          endTime: customEnd,
+          blocks: customBlocks.map((b) => ({ ...b, roomId: b.roomId || null })),
         }),
       });
       const out = await res.json().catch(() => ({}));
@@ -232,6 +291,7 @@ export function SpecialistSchedule({ specialistId }: { specialistId: string }) {
           ? "Zapisano niestandardowy dzień pracy"
           : `Zapisano ${selectedCustomDates.length} niestandardowych dni pracy`,
       );
+      showRoomWarnings(out.warnings);
       setSelectedCustomDates([]);
       setSelectingCustomDays(false);
       mutate();
@@ -401,9 +461,10 @@ export function SpecialistSchedule({ specialistId }: { specialistId: string }) {
   }, [timeOffs]);
 
   const customWorkDaysByDate = React.useMemo(() => {
-    const map = new Map<string, CustomWorkDay>();
+    const map = new Map<string, CustomWorkDay[]>();
     for (const customWorkDay of customWorkDays) {
-      map.set(customWorkDay.date.slice(0, 10), customWorkDay);
+      const key = customWorkDay.date.slice(0, 10);
+      map.set(key, [...(map.get(key) ?? []), customWorkDay]);
     }
     return map;
   }, [customWorkDays]);
@@ -442,21 +503,7 @@ export function SpecialistSchedule({ specialistId }: { specialistId: string }) {
                 {WEEKDAY_LABELS[weekday]}
               </label>
               {row.enabled ? (
-                <div className="flex items-center gap-2 text-sm">
-                  <Input
-                    type="time"
-                    value={row.startTime}
-                    onChange={(e) => updatePattern(weekday, { startTime: e.target.value })}
-                    className="h-9 w-28"
-                  />
-                  <span className="text-slate-400">–</span>
-                  <Input
-                    type="time"
-                    value={row.endTime}
-                    onChange={(e) => updatePattern(weekday, { endTime: e.target.value })}
-                    className="h-9 w-28"
-                  />
-                </div>
+                <BlocksEditor blocks={row.blocks} rooms={rooms} onChange={(blocks) => updatePattern(weekday, { blocks })} />
               ) : (
                 <span className="text-sm text-slate-400">Nie pracuje</span>
               )}
@@ -491,24 +538,7 @@ export function SpecialistSchedule({ specialistId }: { specialistId: string }) {
               </div>
             </div>
             <div className="flex flex-wrap items-end gap-3">
-              <div className="space-y-1">
-                <Label>Od</Label>
-                <Input
-                  type="time"
-                  value={customStart}
-                  onChange={(e) => setCustomStart(e.target.value)}
-                  className="w-28"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label>Do</Label>
-                <Input
-                  type="time"
-                  value={customEnd}
-                  onChange={(e) => setCustomEnd(e.target.value)}
-                  className="w-28"
-                />
-              </div>
+              <BlocksEditor blocks={customBlocks} rooms={rooms} onChange={setCustomBlocks} />
               <Button
                 type="button"
                 variant={selectingCustomDays ? "default" : "outline"}
@@ -693,8 +723,7 @@ export function SpecialistSchedule({ specialistId }: { specialistId: string }) {
 
         {selectingCustomDays ? (
           <div className="border-b border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200">
-            Tryb wyboru dni jest aktywny — klikaj daty, które mają mieć godziny {customStart}–
-            {customEnd}. Ponowne kliknięcie usuwa dzień z wyboru.
+            Tryb wyboru dni jest aktywny — klikaj daty, które mają mieć godziny {customHours}. Ponowne kliknięcie usuwa dzień z wyboru.
           </div>
         ) : null}
 
@@ -740,9 +769,10 @@ export function SpecialistSchedule({ specialistId }: { specialistId: string }) {
             const key = toDateInput(day);
             const weekday = (day.getDay() + 6) % 7;
             const inMonth = day.getMonth() === anchor.getMonth();
-            const weeklyWork = workDays.find((w) => w.weekday === weekday);
-            const customWork = customWorkDaysByDate.get(key);
-            const work = customWork ?? weeklyWork;
+            const weeklyWork = workDays.filter((w) => w.weekday === weekday);
+            const customWork = customWorkDaysByDate.get(key) ?? [];
+            const work = customWork.length ? customWork : weeklyWork;
+            const hasCustom = customWork.length > 0;
             const dayOffs = timeOffsByDate.get(key) ?? [];
             const fullDayOff = dayOffs.some((t) => t.allDay);
             const selectedForCustomWork = selectedCustomDates.includes(key);
@@ -752,9 +782,9 @@ export function SpecialistSchedule({ specialistId }: { specialistId: string }) {
 
             const bg = fullDayOff
               ? "bg-red-50 dark:bg-red-500/10"
-              : customWork
+              : hasCustom
                 ? "bg-indigo-50/70 dark:bg-indigo-500/10"
-                : work
+                : work.length
                   ? "bg-emerald-50/50 dark:bg-emerald-500/5"
                   : "bg-slate-50/70 dark:bg-white/[0.03]";
 
@@ -814,17 +844,21 @@ export function SpecialistSchedule({ specialistId }: { specialistId: string }) {
                     <div className="text-[11px] font-medium text-red-700 dark:text-red-300">
                       Dzień wolny
                     </div>
-                  ) : !customWork && work ? (
-                    <div className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                      {work.startTime}–{work.endTime}
-                    </div>
-                  ) : !customWork ? (
+                  ) : !hasCustom && work.length ? (
+                    work.map((block) => (
+                      <div key={block.startTime} className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                        {block.startTime}–{block.endTime}
+                        {roomName(block.roomId) ? ` · ${roomName(block.roomId)}` : ""}
+                      </div>
+                    ))
+                  ) : !hasCustom ? (
                     <div className="text-[11px] text-slate-400">Nie pracuje</div>
                   ) : null}
-                  {customWork ? (
-                    <div className="flex items-center justify-between gap-1 rounded bg-indigo-100 px-1 py-0.5 text-[11px] text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-300">
+                  {customWork.map((custom) => (
+                    <div key={custom.id} className="flex items-center justify-between gap-1 rounded bg-indigo-100 px-1 py-0.5 text-[11px] text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-300">
                       <span className="truncate">
-                        Niestandardowo {customWork.startTime}–{customWork.endTime}
+                        Niestandardowo {custom.startTime}–{custom.endTime}
+                        {roomName(custom.roomId) ? ` · ${roomName(custom.roomId)}` : ""}
                       </span>
                       <span
                         role="button"
@@ -832,23 +866,23 @@ export function SpecialistSchedule({ specialistId }: { specialistId: string }) {
                         aria-label="Usuń niestandardowe godziny pracy"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setPendingDeletion({ kind: "customWorkDay", item: customWork });
+                          setPendingDeletion({ kind: "customWorkDay", item: custom });
                         }}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" || e.key === " ") {
                             e.stopPropagation();
-                            setPendingDeletion({ kind: "customWorkDay", item: customWork });
+                            setPendingDeletion({ kind: "customWorkDay", item: custom });
                           }
                         }}
                         className={
                           "shrink-0 cursor-pointer rounded px-1 font-semibold hover:bg-black/10 dark:hover:bg-white/10 " +
-                          (deletingCustomId === customWork.id ? "opacity-50" : "")
+                          (deletingCustomId === custom.id ? "opacity-50" : "")
                         }
                       >
                         ×
                       </span>
                     </div>
-                  ) : null}
+                  ))}
                   {dayOffs.map((t) => (
                     <div
                       key={t.id}

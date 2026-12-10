@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { publicReadLimited } from "@/lib/rate-limit";
+import { onlineRoomPicker } from "@/lib/rooms-server";
 import { heldRanges } from "@/lib/booking-hold-server";
 import { prisma } from "@/lib/db";
 import { parseDateInput, warsawWallTimeToUtc } from "@/lib/warsaw-time";
@@ -54,7 +55,7 @@ export async function GET(req: Request) {
   if (specialistId) {
     const specialist = await prisma.user.findFirst({
       where: { id: specialistId, role: "SPECIALIST", isVisible: true },
-      select: { id: true, workDays: true, assignedServices: { select: { serviceId: true } } },
+      select: { id: true, locationId: true, workDays: true, assignedServices: { select: { serviceId: true } } },
     });
     if (!specialist) return bad("Nie znaleziono specjalisty", 404);
     if (!specialist.assignedServices.some((a) => a.serviceId === serviceId)) {
@@ -64,7 +65,7 @@ export async function GET(req: Request) {
     const [customWorkDays, timeOffs, appointmentsRaw] = await Promise.all([
       prisma.specialistCustomWorkDay.findMany({
         where: { specialistId, date: { gte: rangeStart, lte: rangeEnd } },
-        select: { date: true, startTime: true, endTime: true },
+        select: { date: true, startTime: true, endTime: true, roomId: true },
       }),
       prisma.specialistTimeOff.findMany({
         where: { specialistId, date: { gte: rangeStart, lte: rangeEnd } },
@@ -84,9 +85,13 @@ export async function GET(req: Request) {
     // Terminy zatrzymane na czas płatności innych klientów też są zajęte.
     const appointments = [...appointmentsRaw, ...(await heldRanges([specialistId], rangeStart, rangeEnd))];
 
+    const picker = await onlineRoomPicker(prisma, specialist.locationId, serviceId, rangeStart, rangeEnd);
+
     for (const d of dateParams) {
       const busyRanges = busyRangesForWarsawDay(appointments, d.year, d.month, d.day);
+      const roomFor = picker?.(d, { workDays: specialist.workDays, customWorkDays });
       const freeSlots = computeFreeSlots({
+        isSlotAllowed: roomFor ? (start, end) => roomFor(start, end) !== null : undefined,
         ...d,
         durationMin: service.durationMin,
         workDays: specialist.workDays,
@@ -110,7 +115,7 @@ export async function GET(req: Request) {
       ...(locationId ? { locationId } : {}),
       assignedServices: { some: { serviceId } },
     },
-    select: { id: true, workDays: true },
+    select: { id: true, locationId: true, workDays: true },
   });
 
   if (specialists.length === 0) {
@@ -122,7 +127,7 @@ export async function GET(req: Request) {
   const [customWorkDaysAll, timeOffsAll, appointmentsRaw] = await Promise.all([
     prisma.specialistCustomWorkDay.findMany({
       where: { specialistId: { in: specialistIds }, date: { gte: rangeStart, lte: rangeEnd } },
-      select: { specialistId: true, date: true, startTime: true, endTime: true },
+      select: { specialistId: true, date: true, startTime: true, endTime: true, roomId: true },
     }),
     prisma.specialistTimeOff.findMany({
       where: { specialistId: { in: specialistIds }, date: { gte: rangeStart, lte: rangeEnd } },
@@ -142,6 +147,14 @@ export async function GET(req: Request) {
   // Terminy zatrzymane na czas płatności innych klientów też są zajęte.
   const appointmentsAll = [...appointmentsRaw, ...(await heldRanges(specialistIds, rangeStart, rangeEnd))];
 
+  const pickers = new Map(
+    await Promise.all(
+      [...new Set(specialists.map((s) => s.locationId))].map(
+        async (id) => [id, await onlineRoomPicker(prisma, id, serviceId, rangeStart, rangeEnd)] as const,
+      ),
+    ),
+  );
+
   for (const d of dateParams) {
     let hasSlot = false;
     for (const specialist of specialists) {
@@ -150,7 +163,9 @@ export async function GET(req: Request) {
       const timeOffs = timeOffsAll.filter((t) => t.specialistId === specialist.id);
       const appointments = appointmentsAll.filter((a) => a.specialistId === specialist.id);
       const busyRanges = busyRangesForWarsawDay(appointments, d.year, d.month, d.day);
+      const roomFor = pickers.get(specialist.locationId)?.(d, { workDays: specialist.workDays, customWorkDays });
       const freeSlots = computeFreeSlots({
+        isSlotAllowed: roomFor ? (start, end) => roomFor(start, end) !== null : undefined,
         ...d,
         durationMin: service.durationMin,
         workDays: specialist.workDays,

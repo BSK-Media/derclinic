@@ -33,6 +33,8 @@ export const SIDEBAR_PERMISSION_KEYS = [
   // Sprzedaż voucherów (kart podarunkowych) i pakietów zabiegów — jak POS: administrator, manager i recepcja.
   "vouchers",
   "packages",
+  // Gabinety: zajętość i lista — administrator, manager i recepcja.
+  "rooms",
 ] as const;
 
 export type SidebarPermission = (typeof SIDEBAR_PERMISSION_KEYS)[number];
@@ -44,6 +46,7 @@ export const SIDEBAR_PERMISSION_OPTIONS: ReadonlyArray<{
   { key: "dashboard", label: "Dashboard" },
   { key: "calendar", label: "Kalendarz" },
   { key: "appointments", label: "Wizyty" },
+  { key: "rooms", label: "Gabinety" },
   { key: "specialists", label: "Specjaliści" },
   { key: "patients", label: "Pacjenci" },
   { key: "pos", label: "POS - Sprzedaż" },
@@ -68,6 +71,7 @@ const ADMIN_ONLY_PERMISSIONS: readonly SidebarPermission[] = ["logs", "push", "e
 const DEFAULT_NON_ADMIN_PERMISSIONS: SidebarPermission[] = SIDEBAR_PERMISSION_KEYS.filter(
   (key) =>
     key !== "analytics" &&
+    key !== "rooms" &&
     key !== "specialists" &&
     key !== "locations" &&
     key !== "pos" &&
@@ -84,7 +88,7 @@ export function normalizeSidebarPermissions(role: string, value: unknown): Sideb
     SIDEBAR_PERMISSION_KEYS.filter((key) => extra.includes(key) || base.includes(key));
   const extras: SidebarPermission[] = ["chat"];
   // Recepcja sprzedaje vouchery i pakiety oraz widzi specjalistów z ich rozliczeniami (istniejące konta z zapisaną listą menu też).
-  if (role === "RECEPTION") extras.push("vouchers", "packages", "specialists");
+  if (role === "RECEPTION") extras.push("vouchers", "packages", "specialists", "rooms");
   if (base.includes("appointments")) extras.push("today");
   return withExtras(extras);
 }
@@ -145,6 +149,7 @@ export function sidebarPermissionForPath(pathname: string): SidebarPermission | 
     return "specialists";
   }
   if (path.startsWith("/admin/calendar")) return "calendar";
+  if (path.startsWith("/admin/rooms") || path.startsWith("/api/admin/rooms")) return "rooms";
   if (path.startsWith("/api/admin/consumption-adjustments")) return "appointments";
   if (
     path.startsWith("/admin/appointments") ||
@@ -243,6 +248,7 @@ export function sidebarHref(permission: SidebarPermission, role: string) {
     Exclude<SidebarPermission, "dashboard" | "appointments" | "calendar" | "today">,
     string
   > = {
+    rooms: "/admin/rooms",
     specialists: "/admin/specialists",
     patients: "/admin/patients",
     pos: "/admin/pos",

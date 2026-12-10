@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { publicReadLimited } from "@/lib/rate-limit";
+import { onlineRoomPicker } from "@/lib/rooms-server";
 import { heldRanges } from "@/lib/booking-hold-server";
 import { prisma } from "@/lib/db";
 import { parseDateInput, warsawWallTimeToUtc } from "@/lib/warsaw-time";
@@ -25,6 +26,7 @@ export async function GET(req: Request) {
       where: { id: specialistId, role: "SPECIALIST", isVisible: true },
       select: {
         id: true,
+        locationId: true,
         workDays: true,
         assignedServices: { select: { serviceId: true } },
       },
@@ -49,7 +51,7 @@ export async function GET(req: Request) {
   const [customWorkDays, timeOffs, appointmentsRaw] = await Promise.all([
     prisma.specialistCustomWorkDay.findMany({
       where: { specialistId, date: { gte: rangeStart, lte: rangeEnd } },
-      select: { date: true, startTime: true, endTime: true },
+      select: { date: true, startTime: true, endTime: true, roomId: true },
     }),
     prisma.specialistTimeOff.findMany({
       where: { specialistId, date: { gte: rangeStart, lte: rangeEnd } },
@@ -71,7 +73,11 @@ export async function GET(req: Request) {
 
   const busyRanges = busyRangesForWarsawDay(appointments, dateParam.year, dateParam.month, dateParam.day);
 
+  const picker = await onlineRoomPicker(prisma, specialist.locationId, serviceId, rangeStart, rangeEnd);
+  const roomFor = picker?.(dateParam, { workDays: specialist.workDays, customWorkDays });
+
   const slots = computeFreeSlots({
+    isSlotAllowed: roomFor ? (start, end) => roomFor(start, end) !== null : undefined,
     ...dateParam,
     durationMin: service.durationMin,
     workDays: specialist.workDays,

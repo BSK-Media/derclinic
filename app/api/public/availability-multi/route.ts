@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { publicReadLimited } from "@/lib/rate-limit";
+import { onlineRoomPicker } from "@/lib/rooms-server";
 import { heldRanges } from "@/lib/booking-hold-server";
 import { prisma } from "@/lib/db";
 import { parseDateInput, warsawWallTimeToUtc } from "@/lib/warsaw-time";
@@ -37,7 +38,7 @@ export async function GET(req: Request) {
       assignedServices: { some: { serviceId } },
     },
     orderBy: { name: "asc" },
-    select: { id: true, name: true, workDays: true },
+    select: { id: true, name: true, locationId: true, workDays: true },
   });
 
   if (specialists.length === 0) {
@@ -53,7 +54,7 @@ export async function GET(req: Request) {
   const [customWorkDaysAll, timeOffsAll, appointmentsRaw] = await Promise.all([
     prisma.specialistCustomWorkDay.findMany({
       where: { specialistId: { in: specialistIds }, date: { gte: rangeStart, lte: rangeEnd } },
-      select: { specialistId: true, date: true, startTime: true, endTime: true },
+      select: { specialistId: true, date: true, startTime: true, endTime: true, roomId: true },
     }),
     prisma.specialistTimeOff.findMany({
       where: { specialistId: { in: specialistIds }, date: { gte: rangeStart, lte: rangeEnd } },
@@ -77,13 +78,23 @@ export async function GET(req: Request) {
   // Jeden termin -> jeden (pierwszy dostępny) specjalista, żeby klient nie musiał wybierać.
   const claimed = new Map<string, { specialistId: string; specialistName: string }>();
 
+  const pickers = new Map(
+    await Promise.all(
+      [...new Set(specialists.map((s) => s.locationId))].map(
+        async (id) => [id, await onlineRoomPicker(prisma, id, serviceId, rangeStart, rangeEnd)] as const,
+      ),
+    ),
+  );
+
   for (const specialist of specialists) {
     const customWorkDays = customWorkDaysAll.filter((c) => c.specialistId === specialist.id);
     const timeOffs = timeOffsAll.filter((t) => t.specialistId === specialist.id);
     const appointments = appointmentsAll.filter((a) => a.specialistId === specialist.id);
     const busyRanges = busyRangesForWarsawDay(appointments, dateParam.year, dateParam.month, dateParam.day);
 
+    const roomFor = pickers.get(specialist.locationId)?.(dateParam, { workDays: specialist.workDays, customWorkDays });
     const freeSlots = computeFreeSlots({
+      isSlotAllowed: roomFor ? (start, end) => roomFor(start, end) !== null : undefined,
       ...dateParam,
       durationMin: service.durationMin,
       workDays: specialist.workDays,

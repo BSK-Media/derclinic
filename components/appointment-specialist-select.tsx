@@ -4,6 +4,7 @@ import * as React from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/confirm-provider";
+import { sendBooking } from "@/lib/booking-request";
 
 export type SpecialistOption = { id: string; name: string; assignedToService: boolean; busy: boolean };
 
@@ -45,12 +46,10 @@ export function AppointmentSpecialistSelect({
     if (!ok) return;
     setSaving(true);
     try {
-      const res = await fetch(`/api/admin/appointments/${appointmentId}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ specialistId: selected }),
+      const { res, out, cancelled } = await sendBooking(confirm, `/api/admin/appointments/${appointmentId}`, "PATCH", {
+        specialistId: selected,
       });
-      const out = await res.json().catch(() => ({}));
+      if (cancelled) return;
       if (!res.ok || !out?.ok) return toast.error(out?.message || "Nie udało się zmienić specjalisty");
       toast.success(`Specjalista zmieniony na: ${target.name}`);
       setOpen(false);
