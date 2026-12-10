@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useConfirm } from "@/components/confirm-provider";
+import { useAuth } from "@/components/auth-provider";
+import { isAdminLike } from "@/lib/roles";
 import { deleteProductConfirmMessage, deleteProductRequest } from "@/lib/delete-product-client";
 import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
@@ -118,6 +120,13 @@ export default function ProductDetailsPage() {
         </CardContent>
       </Card>
 
+      <MinimumStockCard
+        productId={product.id}
+        warehouses={data?.warehouses ?? []}
+        minimums={product.minimums ?? []}
+        onSaved={() => mutate()}
+      />
+
       <QuickStockDialog
         open={quickMode !== null}
         onOpenChange={(open) => { if (!open) setQuickMode(null); }}
@@ -170,6 +179,82 @@ export default function ProductDetailsPage() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function MinimumStockCard({
+  productId,
+  warehouses,
+  minimums,
+  onSaved,
+}: {
+  productId: string;
+  warehouses: { id: string; name: string }[];
+  minimums: { warehouseId: string; quantity: string }[];
+  onSaved: () => void;
+}) {
+  const { user } = useAuth();
+  // Tylko zmienione pola; reszta pokazuje zapisaną wartość.
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const saved = (warehouseId: string) => {
+    const row = minimums.find((m) => m.warehouseId === warehouseId);
+    return row ? String(Number(row.quantity)) : "";
+  };
+  const changed = Object.entries(draft).filter(([warehouseId, value]) => value.trim() !== saved(warehouseId));
+  const canEdit = isAdminLike(user?.role);
+
+  async function save() {
+    const entries = changed.map(([warehouseId, value]) => ({
+      warehouseId,
+      quantity: value.trim() === "" ? null : Number(value.replace(",", ".")),
+    }));
+    if (entries.some((e) => e.quantity !== null && (!Number.isFinite(e.quantity) || e.quantity < 0))) {
+      toast.error("Minimum musi być liczbą nie mniejszą niż 0");
+      return;
+    }
+    setSaving(true);
+    const response = await fetch(`/api/admin/products/${productId}/min-stock`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ entries }),
+    });
+    const json = await response.json().catch(() => null);
+    setSaving(false);
+    if (!response.ok) {
+      toast.error(json?.message ?? "Nie udało się zapisać minimum");
+      return;
+    }
+    toast.success("Zapisano minimalne stany");
+    onSaved();
+    setDraft({});
+  }
+
+  return (
+    <Card>
+      <CardHeader><CardTitle>Minimalny stan magazynowy</CardTitle></CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          Gdy stan w magazynie spadnie poniżej minimum, panel operacyjny pokaże alert braków. Puste pole = bez alertu.
+        </p>
+        {warehouses.map((warehouse) => (
+          <div key={warehouse.id} className="flex items-center justify-between gap-3">
+            <Label htmlFor={`min-${warehouse.id}`}>{warehouse.name}</Label>
+            <Input
+              id={`min-${warehouse.id}`}
+              inputMode="decimal"
+              className="w-32"
+              disabled={!canEdit}
+              value={draft[warehouse.id] ?? saved(warehouse.id)}
+              onChange={(event) => setDraft((current) => ({ ...current, [warehouse.id]: event.target.value }))}
+            />
+          </div>
+        ))}
+        {canEdit ? (
+          <Button onClick={save} disabled={saving || !changed.length}>Zapisz minimum</Button>
+        ) : null}
+      </CardContent>
+    </Card>
   );
 }
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireAuth, requireRole, scopedLocationWhere } from "@/lib/api-helpers";
 import { isAdminLike } from "@/lib/roles";
+import { loadPanel } from "@/lib/dashboard-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -321,9 +322,11 @@ export async function GET(req: Request) {
   }));
 
   const isAdminUser = isAdminLike(user!.role);
+  const panel = await loadPanel(user!.locationScopeId, isAdminUser);
 
   return NextResponse.json({
     ok: true,
+    panel,
     kpi: {
       todayVisits: todayCount,
       todayVisitsDeltaPct: pct(todayCount, yesterdayCount),

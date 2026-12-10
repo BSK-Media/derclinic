@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { requireAuth, requireRole } from "@/lib/api-helpers";
+import { requireAuth, requireRole, scopedLocationWhere } from "@/lib/api-helpers";
 import { logAudit, diffFields } from "@/lib/audit";
 import { formatPLNFromGrosze } from "@/lib/money";
 import { VAT_RATE_VALUES, vatRateLabel } from "@/lib/vat";
@@ -32,6 +32,7 @@ export async function GET(_req: Request, props: { params: Promise<{ id: string }
     include: {
       stocks: { where: user!.locationScopeId ? { warehouse: { locationId: user!.locationScopeId } } : {}, include: { warehouse: true }, orderBy: { warehouse: { name: "asc" } } },
       lots: { where: user!.locationScopeId ? { warehouse: { locationId: user!.locationScopeId } } : {}, include: { warehouse: true }, orderBy: [{ expiryDate: "asc" }, { warehouse: { name: "asc" } }] },
+      minimums: { where: user!.locationScopeId ? { warehouse: { locationId: user!.locationScopeId } } : {} },
       serviceSuggestions: {
         include: { service: { select: { id: true, name: true, category: true } } },
         orderBy: { service: { name: "asc" } },
@@ -47,7 +48,13 @@ export async function GET(_req: Request, props: { params: Promise<{ id: string }
     select: { id: true, name: true, category: true },
   });
 
-  return NextResponse.json({ ok: true, product, services });
+  const warehouses = await prisma.warehouse.findMany({
+    where: scopedLocationWhere(user!),
+    orderBy: { name: "asc" },
+    select: { id: true, name: true },
+  });
+
+  return NextResponse.json({ ok: true, product, services, warehouses });
 }
 
 export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {

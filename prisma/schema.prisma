@@ -554,6 +554,7 @@ model Product {
   isActive      Boolean @default(true)
 
   stocks             Stock[]
+  minimums           StockMinimum[]
   lots               ProductLot[]
   consumptions       Consumption[]
   saleItems          RetailSaleItem[]
@@ -580,6 +581,7 @@ model Warehouse {
   children   Warehouse[] @relation("WarehouseTree")
 
   stocks           Stock[]
+  minimums         StockMinimum[]
   lots             ProductLot[]
   consumptions     Consumption[]
   specialistAccess SpecialistWarehouse[]
@@ -605,6 +607,19 @@ model Stock {
   @@unique([productId, warehouseId])
   @@index([warehouseId])
   @@index([productId])
+}
+
+// Minimalny stan produktu w magazynie — poniżej niego panel pokazuje alert braków.
+model StockMinimum {
+  id          String    @id @default(cuid())
+  productId   String
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouseId String
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  quantity    Decimal   @db.Decimal(14, 2)
+
+  @@unique([productId, warehouseId])
+  @@index([warehouseId])
 }
 
 model ProductLot {

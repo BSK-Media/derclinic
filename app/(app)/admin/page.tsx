@@ -5,7 +5,6 @@ import * as React from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import { useTheme } from "next-themes";
-import { TrendingUp, UserPlus, AlertTriangle, Users } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -21,6 +20,7 @@ import {
   YAxis,
 } from "recharts";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { OperationsPanel } from "@/components/operations-panel";
 import { formatPLNFromGrosze } from "@/lib/money";
 import { useAuth } from "@/components/auth-provider";
 
@@ -137,55 +137,6 @@ function InventoryProductsTable({
   );
 }
 
-function StatCard({
-  title,
-  value,
-  sub,
-  accent,
-  icon,
-  href,
-}: {
-  title: string;
-  value: React.ReactNode;
-  sub: string;
-  accent: "green" | "blue" | "orange";
-  icon: React.ReactNode;
-  href?: string;
-}) {
-  const pill =
-    accent === "green"
-      ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-300"
-      : accent === "blue"
-        ? "bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-300"
-        : "bg-orange-50 text-orange-600 dark:bg-orange-500/10 dark:text-orange-300";
-
-  return (
-    <div className="relative rounded-2xl border border-white/60 bg-white/80 p-5 shadow-sm backdrop-blur dark:border-white/10 dark:bg-[#0b1220]/55">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</div>
-          <div className="mt-1 text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">{value}</div>
-          <div className="mt-1 text-sm font-medium text-emerald-600 dark:text-emerald-300">{sub}</div>
-        </div>
-        {href ? (
-          <Link
-            href={href}
-            title={title}
-            className={
-              "inline-flex h-9 w-9 items-center justify-center rounded-xl transition hover:scale-110 hover:shadow " +
-              pill
-            }
-          >
-            {icon}
-          </Link>
-        ) : (
-          <div className={"inline-flex h-9 w-9 items-center justify-center rounded-xl " + pill}>{icon}</div>
-        )}
-      </div>
-    </div>
-  );
-}
-
 export default function AdminDashboard() {
   const [period, setPeriod] = React.useState<Period>("30d");
   const { user } = useAuth();
@@ -194,7 +145,6 @@ export default function AdminDashboard() {
   const { data: dash } = useSWR(`/api/dashboard?period=${period}`, fetcher, {
     keepPreviousData: true,
   });
-  const kpi = dash?.kpi;
   const donut: { name: string; value: number }[] = dash?.donut ?? [];
   const procedures: { name: string; volume: number; revenue: number }[] = dash?.topServices ?? [];
   const upcoming: { id: string; patient: string; time: string; procedure: string }[] =
@@ -230,69 +180,7 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-semibold tracking-tight">Panel Zarządzania Kliniką - DerClinic</h1>
-
-      </div>
-
-      <div className={"grid gap-5 md:grid-cols-2 " + (isAdmin ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
-        <StatCard
-          title="Dzisiejsze Wizyty"
-          value={kpi ? String(kpi.todayVisits) : "—"}
-          sub={
-            kpi?.todayVisitsDeltaPct === null || kpi?.todayVisitsDeltaPct === undefined
-              ? " "
-              : `${kpi.todayVisitsDeltaPct >= 0 ? "+" : ""}${kpi.todayVisitsDeltaPct}% z wczoraj`
-          }
-          accent="green"
-          icon={<TrendingUp className="h-4 w-4" />}
-          href="/admin/visits"
-        />
-        {isAdmin ? (
-        <StatCard
-          title="Dzisiejszy Przychód"
-          value={
-            <span className="text-3xl font-semibold">
-              {kpi ? formatPLNFromGrosze(kpi.todayRevenue) : "—"}
-            </span>
-          }
-          sub={
-            kpi?.todayRevenueDeltaPct === null || kpi?.todayRevenueDeltaPct === undefined
-              ? " "
-              : `${kpi.todayRevenueDeltaPct >= 0 ? "+" : ""}${kpi.todayRevenueDeltaPct}% vs. wczoraj`
-          }
-          accent="green"
-          icon={<TrendingUp className="h-4 w-4" />}
-          href="/admin/analytics"
-        />
-        ) : null}
-        <StatCard
-          title="Nowi Pacjenci"
-          value={kpi ? String(kpi.newPatients) : "—"}
-          sub={
-            kpi
-              ? `${kpi.newPatientsDelta >= 0 ? "+" : ""}${kpi.newPatientsDelta} vs. wczoraj`
-              : " "
-          }
-          accent="blue"
-          icon={<UserPlus className="h-4 w-4" />}
-          href="/admin/patients"
-        />
-        <StatCard
-          title="Magazyn - Alerty"
-          value={kpi ? String(kpi.inventoryAlerts) : "—"}
-          sub={
-            kpi
-              ? kpi.inventoryAlerts > 0
-                ? `${kpi.inventoryAlerts} preparaty blisko terminu`
-                : "brak alertów"
-              : " "
-          }
-          accent="orange"
-          icon={<AlertTriangle className="h-4 w-4" />}
-          href="/admin/inventory"
-        />
-      </div>
+      <OperationsPanel data={dash?.panel} />
 
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="xl:col-span-2 rounded-2xl border border-white/60 bg-white/80 p-5 shadow-sm backdrop-blur dark:border-white/10 dark:bg-[#0b1220]/55">
