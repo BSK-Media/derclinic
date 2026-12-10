@@ -4,6 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { formatPLNFromGrosze } from "@/lib/money";
+import { useAuth } from "@/components/auth-provider";
+import { hasSidebarPermission } from "@/lib/sidebar-permissions";
 
 type Shortage = { productId: string; name: string; unit: string; warehouse: string; quantity: number; minimum: number };
 type Expiring = {
@@ -43,6 +45,19 @@ function Column({ title, children }: { title: string; children: React.ReactNode 
       <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</div>
       {children}
     </div>
+  );
+}
+
+// Nazwa prowadzi do karty produktu, o ile konto ma dostęp do „Produktów”.
+function ProductName({ id, name }: { id: string; name: string }) {
+  const { user } = useAuth();
+  if (!user || !hasSidebarPermission(user.role, user.sidebarPermissions, "products")) {
+    return <div className="font-medium">{name}</div>;
+  }
+  return (
+    <Link href={`/admin/products/${id}`} className="block font-medium underline-offset-2 hover:underline">
+      {name}
+    </Link>
   );
 }
 
@@ -124,7 +139,7 @@ export function OperationsPanel({ data }: { data?: PanelData }) {
             {list === "shortages"
               ? data?.shortages.map((row) => (
                   <li key={`${row.productId}-${row.warehouse}`} className="py-3">
-                    <div className="font-medium">{row.name}</div>
+                    <ProductName id={row.productId} name={row.name} />
                     <div className="text-slate-500 dark:text-slate-400">{row.warehouse}</div>
                     <div>
                       Stan: {row.quantity} {row.unit} · minimum: {row.minimum} {row.unit}
@@ -135,7 +150,7 @@ export function OperationsPanel({ data }: { data?: PanelData }) {
             {list === "expiring"
               ? data?.expiring.map((row) => (
                   <li key={row.lotId} className="py-3">
-                    <div className="font-medium">{row.name}</div>
+                    <ProductName id={row.productId} name={row.name} />
                     <div className="text-slate-500 dark:text-slate-400">
                       {row.warehouse} · {row.quantity} {row.unit}
                     </div>
