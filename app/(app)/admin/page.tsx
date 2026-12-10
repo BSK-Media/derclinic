@@ -21,7 +21,7 @@ import {
 } from "recharts";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { OperationsPanel } from "@/components/operations-panel";
-import { formatPLNFromGrosze } from "@/lib/money";
+import { TopServicesCard } from "@/components/top-services-card";
 import { useAuth } from "@/components/auth-provider";
 
 const DONUT_COLORS = [
@@ -146,7 +146,6 @@ export default function AdminDashboard() {
     keepPreviousData: true,
   });
   const categories: { name: string; count: number; percent: number }[] = dash?.categories ?? [];
-  const procedures: { name: string; volume: number; revenue: number }[] = dash?.topServices ?? [];
   const mostUsedProducts: InventoryStatusRow[] = dash?.mostUsedProducts ?? [];
   const lowStockProducts: InventoryStatusRow[] = dash?.lowStockProducts ?? [];
 
@@ -285,41 +284,7 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-        <div className="rounded-2xl border border-white/60 bg-white/80 p-5 shadow-sm backdrop-blur dark:border-white/10 dark:bg-[#0b1220]/55">
-          <div className="flex items-center justify-between gap-3">
-            <div className="text-base font-semibold">Najpopularniejsze Zabiegi</div>
-          </div>
-
-          <div className="mt-4 overflow-hidden rounded-2xl border border-white/60 bg-white/60 dark:border-white/10 dark:bg-white/5">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Zabiegi</TableHead>
-                  <TableHead>Volume</TableHead>
-                  {isAdmin ? <TableHead className="text-right">Przychód</TableHead> : null}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {procedures.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={isAdmin ? 3 : 2} className="text-slate-500">
-                      Brak danych z ostatnich 30 dni.
-                    </TableCell>
-                  </TableRow>
-                )}
-                {procedures.map((r) => (
-                  <TableRow key={r.name}>
-                    <TableCell className="font-medium">{r.name}</TableCell>
-                    <TableCell>{r.volume}%</TableCell>
-                    {isAdmin ? (
-                      <TableCell className="text-right">{formatPLNFromGrosze(r.revenue)}</TableCell>
-                    ) : null}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </div>
+      <TopServicesCard showRevenue={isAdmin} />
 
       <div className="rounded-2xl border border-white/60 bg-white/80 p-5 shadow-sm backdrop-blur dark:border-white/10 dark:bg-[#0b1220]/55">
         <div className="text-base font-semibold">Status Magazynu Preparatów</div>

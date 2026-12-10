@@ -131,7 +131,7 @@ export function sidebarPermissionForPath(pathname: string): SidebarPermission | 
     return "appointments";
   }
 
-  if (path === "/api/dashboard") return "dashboard";
+  if (path === "/api/dashboard" || path === "/api/dashboard/services") return "dashboard";
   if (path.startsWith("/api/specialist/appointments")) return "appointments";
 
   // Recepcja może przejść z listy wizyt do podglądu profilu specjalisty,
