@@ -43,7 +43,7 @@ export const SIDEBAR_PERMISSION_OPTIONS: ReadonlyArray<{
   key: SidebarPermission;
   label: string;
 }> = [
-  { key: "dashboard", label: "Dashboard" },
+  { key: "dashboard", label: "Panel operacyjny" },
   { key: "calendar", label: "Kalendarz" },
   { key: "appointments", label: "Wizyty" },
   { key: "rooms", label: "Gabinety" },

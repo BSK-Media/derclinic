@@ -17,7 +17,7 @@ import {
   FlaskConical,
   Gift,
   History,
-  LayoutDashboard,
+  LayoutGrid,
   Menu,
   MessageCircle,
   Newspaper,
@@ -160,7 +160,7 @@ function LocationScopeSelect() {
 }
 
 const NAV: NavItem[] = [
-  { label: "Dashboard", permission: "dashboard", icon: LayoutDashboard },
+  { label: "Panel operacyjny", permission: "dashboard", icon: LayoutGrid },
   { label: "Kalendarz", permission: "calendar", icon: CalendarDays },
   {
     label: "Wizyty",
@@ -332,11 +332,11 @@ function LogoBlock({ showThemeToggle = true }: { showThemeToggle?: boolean }) {
 
   return (
     <div className="flex items-center gap-3 px-3 py-2">
-      <div className="relative h-11 w-11 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-black/5 dark:ring-white/10">
+      <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-full bg-white shadow-sm ring-1 ring-black/5 dark:ring-white/10">
         <img
           src="/derclinic-logo.webp"
           alt="DerClinic"
-          className="h-full w-full object-contain p-1.5"
+          className="h-full w-full object-contain contrast-150"
         />
       </div>
       <div className="min-w-0">
