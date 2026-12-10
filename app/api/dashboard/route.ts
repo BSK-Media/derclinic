@@ -228,6 +228,13 @@ export async function GET(req: Request) {
       : []),
   ];
 
+  // Wszystkie kategorie z liczbą wykonanych usług i udziałem w całości.
+  const categories = donutSorted.map(([name, count]) => ({
+    name: name === "Inne" ? "Bez kategorii" : name,
+    count,
+    percent: Math.round((count / totalBillable30) * 100),
+  }));
+
   const topServices = Array.from(byService.values())
     .sort((a, b) => b.count - a.count)
     .slice(0, 4)
@@ -338,6 +345,7 @@ export async function GET(req: Request) {
     },
     chart: isAdminUser ? chart : chart.map((r) => ({ ...r, revenue: 0 })),
     donut,
+    categories,
     topServices: isAdminUser ? topServices : topServices.map((s) => ({ ...s, revenue: 0 })),
     upcoming: upcoming.map(
       (a: {

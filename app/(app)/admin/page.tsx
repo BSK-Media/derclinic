@@ -145,7 +145,7 @@ export default function AdminDashboard() {
   const { data: dash } = useSWR(`/api/dashboard?period=${period}`, fetcher, {
     keepPreviousData: true,
   });
-  const donut: { name: string; value: number }[] = dash?.donut ?? [];
+  const categories: { name: string; count: number; percent: number }[] = dash?.categories ?? [];
   const procedures: { name: string; volume: number; revenue: number }[] = dash?.topServices ?? [];
   const mostUsedProducts: InventoryStatusRow[] = dash?.mostUsedProducts ?? [];
   const lowStockProducts: InventoryStatusRow[] = dash?.lowStockProducts ?? [];
@@ -245,14 +245,16 @@ export default function AdminDashboard() {
         </div>
 
         <div className="rounded-2xl border border-white/60 bg-white/80 p-5 shadow-sm backdrop-blur dark:border-white/10 dark:bg-[#0b1220]/55">
-          <div className="text-base font-semibold">
-            Udział zabiegów według kategorii - ostatnie 30 dni
-          </div>
-          <div className="mt-3 h-[260px]">
+          <div className="text-base font-semibold">Usługi według kategorii</div>
+          <div className="text-sm text-slate-500 dark:text-slate-400">Ostatnie 30 dni</div>
+          {categories.length === 0 ? (
+            <div className="mt-6 text-sm text-slate-500">Brak danych z ostatnich 30 dni.</div>
+          ) : null}
+          <div className={categories.length ? "mt-3 h-[220px]" : "hidden"}>
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={donut} dataKey="value" innerRadius={68} outerRadius={100} paddingAngle={2}>
-                  {donut.map((_, i) => (
+                <Pie data={categories} dataKey="count" nameKey="name" innerRadius={60} outerRadius={92} paddingAngle={2}>
+                  {categories.map((_, i) => (
                     <Cell
                       key={i}
                       fill={DONUT_COLORS[i % DONUT_COLORS.length]}
@@ -266,17 +268,20 @@ export default function AdminDashboard() {
             </ResponsiveContainer>
           </div>
 
-          <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-slate-600 dark:text-slate-300">
-            {donut.map((d, index) => (
-              <div key={d.name} className="flex items-center gap-2">
+          <ul className="mt-2 space-y-1.5 text-sm">
+            {categories.map((c, index) => (
+              <li key={c.name} className="flex items-center gap-2">
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ backgroundColor: DONUT_COLORS[index % DONUT_COLORS.length] }}
                 />
-                <span className="truncate">{d.name}</span>
-              </div>
+                <span className="min-w-0 flex-1 text-slate-700 dark:text-slate-200">{c.name}</span>
+                <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
+                  {c.count} · {c.percent}%
+                </span>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       </div>
 
