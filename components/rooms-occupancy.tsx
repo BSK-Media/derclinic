@@ -6,13 +6,12 @@ import useSWR from "swr";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { RoomsLocationSelect } from "@/components/rooms-location-select";
 import { warsawDateKey } from "@/lib/warsaw-time";
 import { minutesToTime, timeToMinutes } from "@/lib/public-booking";
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json());
-const HOUR_HEIGHT = 72;
+const ROW_MINUTES = 30;
 
 type Room = {
   id: string;
@@ -20,16 +19,12 @@ type Room = {
   isActive: boolean;
   openingHours: { weekday: number; startTime: string; endTime: string }[];
 };
-type Visit = {
-  id: string;
-  roomId: string;
-  startMinutes: number;
-  endMinutes: number;
-  patient: string | null;
-  service: string;
-  specialist: string;
-};
+type Range = { startMinutes: number; endMinutes: number };
+type Visit = Range & { id: string; roomId: string; patient: string | null; service: string; specialist: string };
+type Assignment = Range & { roomId: string; specialist: string; off: Range[] };
 type Problem = { id: string; startsAt: string; patient: string; specialist: string; problem: string };
+
+const overlaps = (a: Range, startMinutes: number, endMinutes: number) => a.startMinutes < endMinutes && a.endMinutes > startMinutes;
 
 function shiftDate(key: string, days: number) {
   const d = new Date(`${key}T12:00:00Z`);
@@ -37,16 +32,13 @@ function shiftDate(key: string, days: number) {
   return d.toISOString().slice(0, 10);
 }
 
-// Wizyty nakładające się w jednym gabinecie (umówione mimo ostrzeżenia) stają obok siebie.
-function lanes(visits: Visit[]) {
-  const ends: number[] = [];
-  const placed = visits.map((visit) => {
-    let lane = ends.findIndex((end) => end <= visit.startMinutes);
-    if (lane === -1) lane = ends.length;
-    ends[lane] = visit.endMinutes;
-    return { visit, lane };
-  });
-  return { placed, count: Math.max(1, ends.length) };
+function dayLabel(key: string) {
+  const label = new Date(`${key}T12:00:00`).toLocaleDateString("pl-PL", { day: "numeric", month: "long", year: "numeric" });
+  return key === warsawDateKey() ? `Dziś · ${label}` : label;
+}
+
+function Dot({ className }: { className: string }) {
+  return <span aria-hidden className={`mr-2 inline-block h-3 w-3 shrink-0 rounded-full ${className}`} />;
 }
 
 export function RoomsOccupancy({ locationId, onLocationChange }: { locationId: string; onLocationChange: (id: string) => void }) {
@@ -55,37 +47,86 @@ export function RoomsOccupancy({ locationId, onLocationChange }: { locationId: s
     refreshInterval: 30000,
   });
   const visits: Visit[] = data?.visits ?? [];
+  const assignments: Assignment[] = data?.assignments ?? [];
   const problems: Problem[] = data?.problems ?? [];
   const rooms: Room[] = (data?.rooms ?? []).filter((r: Room) => r.isActive || visits.some((v) => v.roomId === r.id));
   const weekday: number = data?.weekday ?? 0;
 
-  const openRanges = rooms.map((room) => room.openingHours.find((h) => h.weekday === weekday));
-  const starts = [...openRanges.flatMap((h) => (h ? [timeToMinutes(h.startTime)] : [])), ...visits.map((v) => v.startMinutes)];
-  const ends = [...openRanges.flatMap((h) => (h ? [timeToMinutes(h.endTime)] : [])), ...visits.map((v) => v.endMinutes)];
-  const firstHour = starts.length ? Math.floor(Math.min(...starts) / 60) : 8;
-  const lastHour = ends.length ? Math.ceil(Math.max(...ends) / 60) : 18;
-  const hours = Array.from({ length: lastHour - firstHour }, (_, i) => firstHour + i);
-  const y = (minutes: number) => ((minutes - firstHour * 60) / 60) * HOUR_HEIGHT;
+  const openRanges = new Map<string, Range>(
+    rooms.flatMap((room) => {
+      const hours = room.openingHours.find((h) => h.weekday === weekday);
+      return hours
+        ? [[room.id, { startMinutes: timeToMinutes(hours.startTime), endMinutes: timeToMinutes(hours.endTime) }] as const]
+        : [];
+    }),
+  );
+  const shown = [...openRanges.values(), ...visits];
+  const first = shown.length ? Math.floor(Math.min(...shown.map((r) => r.startMinutes)) / ROW_MINUTES) * ROW_MINUTES : 0;
+  const last = shown.length ? Math.max(...shown.map((r) => r.endMinutes)) : 0;
+  const rows = Array.from({ length: Math.max(0, Math.ceil((last - first) / ROW_MINUTES)) }, (_, i) => first + i * ROW_MINUTES);
+
+  function cell(room: Room, start: number) {
+    const end = start + ROW_MINUTES;
+    const here = visits.filter((v) => v.roomId === room.id && overlaps(v, start, end));
+    if (here.length) {
+      return here.map((visit) => {
+        // Dokładne godziny dopisujemy, gdy wizyta nie zaczyna się lub nie kończy równo z wierszem.
+        const uneven = visit.startMinutes % ROW_MINUTES !== 0 || visit.endMinutes % ROW_MINUTES !== 0;
+        return (
+          <Link
+            key={visit.id}
+            href={`/admin/appointments/${visit.id}`}
+            className="flex items-start py-0.5 hover:underline"
+            title={[visit.patient, visit.service].filter(Boolean).join(" · ")}
+          >
+            <Dot className="mt-1 bg-red-500" />
+            <span>
+              {visit.patient ? "Wizyta" : "Rezerwacja czasu"} · {visit.specialist}
+              {uneven ? (
+                <span className="block text-xs text-zinc-500">
+                  {minutesToTime(visit.startMinutes)}–{minutesToTime(visit.endMinutes)}
+                </span>
+              ) : null}
+            </span>
+          </Link>
+        );
+      });
+    }
+    const open = openRanges.get(room.id);
+    if (!room.isActive || !open || start < open.startMinutes || start >= open.endMinutes) {
+      return <span className="text-zinc-400">Niedostępny</span>;
+    }
+    const planned = assignments.filter(
+      (a) => a.roomId === room.id && overlaps(a, start, end) && !a.off.some((o) => overlaps(o, start, end)),
+    );
+    if (planned.length) return <span>Termin u: {planned.map((a) => a.specialist).join(", ")}</span>;
+    return (
+      <span className="flex items-center">
+        <Dot className="bg-green-500" />
+        Wolny gabinet
+      </span>
+    );
+  }
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <RoomsLocationSelect locations={data?.locations ?? []} value={data?.locationId ?? ""} onChange={onLocationChange} />
-        <div className="flex flex-col gap-1">
-          <Label>Dzień</Label>
-          <Input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="w-44" />
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setDate((d) => shiftDate(d, -1))} aria-label="Poprzedni dzień">
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setDate((d) => shiftDate(d, -1))} aria-label="Poprzedni dzień">
             ‹
           </Button>
-          <Button variant="outline" onClick={() => setDate(warsawDateKey())}>
-            Dzisiaj
-          </Button>
-          <Button variant="outline" onClick={() => setDate((d) => shiftDate(d, 1))} aria-label="Następny dzień">
+          <div className="min-w-44 text-center font-medium">{dayLabel(date)}</div>
+          <Button variant="outline" size="sm" onClick={() => setDate((d) => shiftDate(d, 1))} aria-label="Następny dzień">
             ›
           </Button>
         </div>
+        <Input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="w-44" aria-label="Wybierz dzień" />
+        {date === warsawDateKey() ? null : (
+          <Button variant="outline" onClick={() => setDate(warsawDateKey())}>
+            Dzisiaj
+          </Button>
+        )}
       </div>
 
       {problems.length ? (
@@ -106,63 +147,38 @@ export function RoomsOccupancy({ locationId, onLocationChange }: { locationId: s
       {!isLoading && rooms.length === 0 ? (
         <Card className="p-6 text-sm text-zinc-500">Najpierw dodaj gabinety na „Liście gabinetów”.</Card>
       ) : null}
+      {rooms.length && !rows.length ? (
+        <Card className="p-6 text-sm text-zinc-500">Tego dnia żaden gabinet nie jest dostępny.</Card>
+      ) : null}
 
-      {rooms.length ? (
+      {rows.length ? (
         <Card className="overflow-x-auto p-0">
-          <div className="flex min-w-max">
-            <div className="sticky left-0 z-10 w-14 shrink-0 border-r bg-white dark:border-white/10 dark:bg-zinc-950">
-              <div className="h-10 border-b dark:border-white/10" />
-              {hours.map((h) => (
-                <div key={h} style={{ height: HOUR_HEIGHT }} className="border-b px-1 text-right text-xs text-zinc-500 dark:border-white/10">
-                  {minutesToTime(h * 60)}
-                </div>
-              ))}
-            </div>
-            {rooms.map((room, index) => {
-              const open = openRanges[index];
-              const { placed, count } = lanes(visits.filter((v) => v.roomId === room.id));
-              return (
-                <div key={room.id} className="min-w-44 flex-1 border-r dark:border-white/10">
-                  <div className="flex h-10 items-center justify-center border-b px-2 text-sm font-medium dark:border-white/10">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b dark:border-white/10">
+                <th className="sticky left-0 z-10 w-20 bg-white px-3 py-3 font-semibold dark:bg-zinc-950">Godzina</th>
+                {rooms.map((room) => (
+                  <th key={room.id} className="min-w-40 px-3 py-3 font-semibold">
                     {room.name}
-                  </div>
-                  <div className="relative bg-zinc-100 dark:bg-white/[0.03]" style={{ height: hours.length * HOUR_HEIGHT }}>
-                    {/* Białe pole = gabinet dostępny i wolny; szare = poza godzinami gabinetu. */}
-                    {open ? (
-                      <div
-                        className="absolute inset-x-0 bg-white dark:bg-emerald-500/5"
-                        style={{ top: y(timeToMinutes(open.startTime)), height: y(timeToMinutes(open.endTime)) - y(timeToMinutes(open.startTime)) }}
-                      />
-                    ) : null}
-                    {hours.map((h) => (
-                      <div key={h} className="absolute inset-x-0 border-b border-zinc-100 dark:border-white/5" style={{ top: y(h * 60), height: HOUR_HEIGHT }} />
-                    ))}
-                    {placed.map(({ visit, lane }) => (
-                      <Link
-                        key={visit.id}
-                        href={`/admin/appointments/${visit.id}`}
-                        className="absolute overflow-hidden rounded-lg border border-emerald-300 bg-emerald-100 p-1 text-[11px] leading-tight text-emerald-950 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-100"
-                        style={{
-                          top: y(visit.startMinutes),
-                          height: Math.max(22, y(visit.endMinutes) - y(visit.startMinutes) - 2),
-                          left: `calc(${(lane / count) * 100}% + 2px)`,
-                          width: `calc(${100 / count}% - 4px)`,
-                        }}
-                        title={[`${minutesToTime(visit.startMinutes)}–${minutesToTime(visit.endMinutes)}`, visit.specialist, visit.patient, visit.service]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      >
-                        <div className="font-semibold">
-                          {minutesToTime(visit.startMinutes)}–{minutesToTime(visit.endMinutes)} {visit.specialist}
-                        </div>
-                        <div>{[visit.patient, visit.service].filter(Boolean).join(" · ")}</div>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((start) => (
+                <tr key={start} className="border-b last:border-b-0 dark:border-white/10">
+                  <th scope="row" className="sticky left-0 z-10 bg-white px-3 py-3 font-normal tabular-nums dark:bg-zinc-950">
+                    {minutesToTime(start)}
+                  </th>
+                  {rooms.map((room) => (
+                    <td key={room.id} className="px-3 py-3 align-top">
+                      {cell(room, start)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </Card>
       ) : null}
     </div>
