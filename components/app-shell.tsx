@@ -7,6 +7,31 @@ import { DragScroll } from "@/components/drag-scroll";
 import { StickyXScrollbar } from "@/components/sticky-x-scrollbar";
 import useSWR from "swr";
 import { createPortal } from "react-dom";
+import {
+  BellRing,
+  Calendar,
+  CalendarClock,
+  CalendarDays,
+  ChartLine,
+  DoorOpen,
+  FlaskConical,
+  Gift,
+  History,
+  LayoutDashboard,
+  Menu,
+  MessageCircle,
+  Newspaper,
+  Package,
+  ScrollText,
+  Settings,
+  ShoppingCart,
+  Star,
+  Stethoscope,
+  Syringe,
+  Ticket,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { useTheme } from "next-themes";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/auth-provider";
@@ -47,7 +72,7 @@ function ChatUnreadBadge() {
 type NavChild = {
   label: string;
   permission: SidebarPermission;
-  icon: React.ReactNode;
+  icon: LucideIcon;
   // Własny adres podstrony (domyślnie adres zakładki dla uprawnienia).
   href?: string;
   // Tylko dla personelu recepcji/administracji (bez specjalisty).
@@ -57,7 +82,7 @@ type NavChild = {
 type NavItem = {
   label: string;
   permission: SidebarPermission;
-  icon: React.ReactNode;
+  icon: LucideIcon;
   // Zakładki „córki” pokazywane pod zakładką „matką”.
   children?: NavChild[];
 };
@@ -135,38 +160,38 @@ function LocationScopeSelect() {
 }
 
 const NAV: NavItem[] = [
-  { label: "Dashboard", permission: "dashboard", icon: <span className="text-lg">⌂</span> },
-  { label: "Kalendarz", permission: "calendar", icon: <span className="text-lg">🗓️</span> },
+  { label: "Dashboard", permission: "dashboard", icon: LayoutDashboard },
+  { label: "Kalendarz", permission: "calendar", icon: CalendarDays },
   {
     label: "Wizyty",
     permission: "appointments",
-    icon: <span className="text-lg">📅</span>,
+    icon: Calendar,
     children: [
-      { label: "Dzisiejsze wizyty", permission: "today", icon: <span>🕘</span> },
-      { label: "Przeszłe wizyty", permission: "appointments", icon: <span>🗂️</span>, href: "/admin/visits/past", staffOnly: true },
+      { label: "Dzisiejsze wizyty", permission: "today", icon: CalendarClock },
+      { label: "Przeszłe wizyty", permission: "appointments", icon: History, href: "/admin/visits/past", staffOnly: true },
     ],
   },
-  { label: "Gabinety", permission: "rooms", icon: <span className="text-lg">🚪</span> },
-  { label: "Specjaliści", permission: "specialists", icon: <span className="text-lg">👩‍⚕️</span> },
-  { label: "Pacjenci", permission: "patients", icon: <span className="text-lg">👥</span> },
-  { label: "POS - Sprzedaż", permission: "pos", icon: <span className="text-lg">🛒</span> },
-  { label: "Magazyn", permission: "inventory", icon: <span className="text-lg">📦</span> },
-  { label: "Produkty", permission: "products", icon: <span className="text-lg">🧴</span> },
+  { label: "Gabinety", permission: "rooms", icon: DoorOpen },
+  { label: "Specjaliści", permission: "specialists", icon: Stethoscope },
+  { label: "Pacjenci", permission: "patients", icon: Users },
+  { label: "POS - Sprzedaż", permission: "pos", icon: ShoppingCart },
+  { label: "Magazyn", permission: "inventory", icon: Package },
+  { label: "Produkty", permission: "products", icon: FlaskConical },
   {
     label: "Zabiegi i Procedury",
     permission: "services",
-    icon: <span className="text-lg">🩺</span>,
+    icon: Syringe,
   },
-  { label: "Analityka", permission: "analytics", icon: <span className="text-lg">📈</span> },
-  { label: "Punkty lojalnościowe", permission: "loyalty", icon: <span className="text-lg">⭐</span> },
-  { label: "Logi", permission: "logs", icon: <span className="text-lg">🧾</span> },
-  { label: "Powiadomienia push", permission: "push", icon: <span className="text-lg">🔔</span> },
-  { label: "Newsletter", permission: "newsletter", icon: <span className="text-lg">📰</span> },
-  { label: "Vouchery", permission: "vouchers", icon: <span className="text-lg">🎁</span> },
-  { label: "Pakiety", permission: "packages", icon: <span className="text-lg">🎟️</span> },
-  { label: "Czat", permission: "chat", icon: <span className="text-lg">💬</span> },
+  { label: "Analityka", permission: "analytics", icon: ChartLine },
+  { label: "Punkty lojalnościowe", permission: "loyalty", icon: Star },
+  { label: "Logi", permission: "logs", icon: ScrollText },
+  { label: "Powiadomienia push", permission: "push", icon: BellRing },
+  { label: "Newsletter", permission: "newsletter", icon: Newspaper },
+  { label: "Vouchery", permission: "vouchers", icon: Gift },
+  { label: "Pakiety", permission: "packages", icon: Ticket },
+  { label: "Czat", permission: "chat", icon: MessageCircle },
   // Ustawienia zawsze na samym końcu menu.
-  { label: "Ustawienia", permission: "settings", icon: <span className="text-lg">⚙️</span> },
+  { label: "Ustawienia", permission: "settings", icon: Settings },
 ];
 
 type NavUser = { role: string; sidebarPermissions: SidebarPermission[] };
@@ -212,6 +237,9 @@ function flatNav(user: NavUser) {
 const NAV_LINK_CLASS = "flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition";
 const NAV_ACTIVE = "bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200";
 const NAV_IDLE = "text-slate-700 hover:bg-slate-100/70 dark:text-slate-200 dark:hover:bg-white/5";
+// Ikony menu: szare, fiolet (paleta „emerald”) tylko przy aktywnej pozycji.
+const ICON_ACTIVE = "text-emerald-600 dark:text-emerald-300";
+const ICON_IDLE = "text-slate-500 dark:text-slate-400";
 
 /** Lista zakładek menu (boczne i mobilne): zakładki „matki” z wciętymi „córkami”. */
 function NavLinks({ user, pathname, onNavigate }: { user: NavUser; pathname: string; onNavigate?: () => void }) {
@@ -231,7 +259,7 @@ function NavLinks({ user, pathname, onNavigate }: { user: NavUser; pathname: str
             {parentVisible ? (
               <Link href={href} onClick={onNavigate} className={cn(NAV_LINK_CLASS, active ? NAV_ACTIVE : NAV_IDLE)}>
                 <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white/70 shadow-sm ring-1 ring-black/5 dark:bg-white/5 dark:ring-white/10">
-                  {item.icon}
+                  <item.icon aria-hidden className={cn("h-5 w-5", active ? ICON_ACTIVE : ICON_IDLE)} />
                 </span>
                 <span className="truncate">{item.label}</span>
                 {item.permission === "chat" ? <ChatUnreadBadge /> : null}
@@ -249,7 +277,7 @@ function NavLinks({ user, pathname, onNavigate }: { user: NavUser; pathname: str
                       activeChild?.href === link ? NAV_ACTIVE : NAV_IDLE,
                     )}
                   >
-                    <span className="text-base leading-none">{child.icon}</span>
+                    <child.icon aria-hidden className={cn("h-4 w-4 shrink-0", activeChild?.href === link ? ICON_ACTIVE : ICON_IDLE)} />
                     <span className="truncate">{child.label}</span>
                   </Link>
                 ))}
@@ -444,7 +472,7 @@ function StaffBottomNav() {
                   active ? "text-emerald-700 dark:text-emerald-300" : "text-slate-500 dark:text-slate-400",
                 )}
               >
-                <span className="text-xl leading-none">{item.icon}</span>
+                <item.icon aria-hidden className="h-5 w-5" />
                 <span className="max-w-full truncate">{item.label}</span>
                 {item.permission === "chat" ? <ChatUnreadBadge /> : null}
               </Link>
@@ -457,7 +485,7 @@ function StaffBottomNav() {
             onClick={() => window.dispatchEvent(new Event("staff-open-menu"))}
             className="flex w-full flex-col items-center gap-0.5 px-1 py-2 text-[11px] font-medium text-slate-500 dark:text-slate-400"
           >
-            <span className="text-xl leading-none">☰</span>
+            <Menu aria-hidden className="h-5 w-5" />
             <span>Menu</span>
           </button>
         </li>
