@@ -5,6 +5,7 @@ import Link from "next/link";
 import useSWR from "swr";
 import { effectiveAppointmentStatus, appointmentStatusLabel, isAppointmentEnded } from "@/lib/appointment-status";
 import { warsawParts, warsawWallTimeToUtc } from "@/lib/warsaw-time";
+import { freeVisitLabel } from "@/lib/free-visit";
 
 const fetcher = (url: string) => fetch(url, { cache: "no-store" }).then((response) => response.json());
 
@@ -16,6 +17,8 @@ type VisitRow = {
   startsAt: string;
   endsAt?: string;
   status: string;
+  freeReason?: string | null;
+  freeNote?: string | null;
   consumptionConfirmedAt?: string | null;
   consumptions?: unknown[];
   customServiceName?: string | null;
@@ -107,6 +110,11 @@ function VisitList({ visits, now, hrefBase }: { visits: VisitRow[]; now: Date; h
                   {visit.customServiceName || visit.service?.name || "—"}
                 </span>
               </span>
+              {visit.freeReason ? (
+                <span className="rounded-full bg-violet-100 px-2.5 py-1 text-xs font-medium text-violet-900">
+                  {freeVisitLabel(visit)}
+                </span>
+              ) : null}
               {missingConsumption(visit) ? (
                 <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-900">
                   Brak zużycia preparatów

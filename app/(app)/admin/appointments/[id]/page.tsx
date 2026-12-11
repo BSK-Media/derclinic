@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatPLNFromGrosze, parsePLNToGrosze } from "@/lib/money";
+import { FREE_REASONS, FREE_REASON_LABELS, freeVisitLabel } from "@/lib/free-visit";
 import { appointmentStatusLabel, effectiveAppointmentStatus } from "@/lib/appointment-status";
 import { ApprovalBadge, RejectReasonDialog } from "@/components/appointment-approval";
 import { AppointmentPhotos } from "@/components/appointment-photos";
@@ -66,6 +67,9 @@ export default function AdminAppointmentDetail() {
   const [serviceId, setServiceId] = useState<string>("");
   const [priceFinal, setPriceFinal] = useState<string>("");
   const [priceEstimate, setPriceEstimate] = useState<string>("");
+  const [isFree, setIsFree] = useState(false);
+  const [freeReason, setFreeReason] = useState<string>("FAMILY");
+  const [freeNote, setFreeNote] = useState("");
   const [note, setNote] = useState<string>("");
   const [noteSaving, setNoteSaving] = useState(false);
 
@@ -187,6 +191,13 @@ export default function AdminAppointmentDetail() {
 
   useEffect(() => {
     if (!appt?.id) return;
+    setIsFree(Boolean(appt.freeReason));
+    setFreeReason(appt.freeReason ?? "FAMILY");
+    setFreeNote(appt.freeNote ?? "");
+  }, [appt?.id, appt?.freeReason, appt?.freeNote]);
+
+  useEffect(() => {
+    if (!appt?.id) return;
     setServiceId(appt.serviceId ?? "");
   }, [appt?.id, appt?.serviceId]);
 
@@ -214,7 +225,12 @@ export default function AdminAppointmentDetail() {
     }
     const { res, out, cancelled } = await sendBooking(confirm, `/api/admin/appointments/${id}`, "PATCH", {
       status,
-      priceFinal: priceFinal ? parsePLNToGrosze(priceFinal) : null,
+      priceFinal: isFree ? 0 : priceFinal ? parsePLNToGrosze(priceFinal) : null,
+      ...(isFree
+        ? { free: { reason: freeReason, note: freeNote.trim() } }
+        : appt.freeReason
+          ? { free: null }
+          : {}),
       priceEstimate: priceEstimate ? parsePLNToGrosze(priceEstimate) : null,
       ...(serviceId && serviceId !== appt.serviceId ? { serviceId } : {}),
     });
@@ -480,6 +496,7 @@ export default function AdminAppointmentDetail() {
     }
   }
 
+  const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
   const selectedProduct = products.find((product: any) => product.id === productId);
   const canEditStandardPrice = data?.viewerRole === "ADMIN";
 
@@ -737,7 +754,7 @@ export default function AdminAppointmentDetail() {
           <div className="space-y-2">
             <div className="flex items-center gap-2">
               <Label>Cena końcowa (PLN)</Label>
-              {enteredFinalPrice !== null && enteredStandardPrice !== null ? (
+              {!isFree && enteredFinalPrice !== null && enteredStandardPrice !== null ? (
                 <span
                   className={
                     "rounded-full px-2 py-0.5 text-xs font-medium " +
@@ -750,7 +767,7 @@ export default function AdminAppointmentDetail() {
                 </span>
               ) : null}
             </div>
-            <Input value={priceFinal} onChange={(e) => setPriceFinal(e.target.value)} />
+            <Input value={isFree ? "0" : priceFinal} onChange={(e) => setPriceFinal(e.target.value)} disabled={isFree} />
           </div>
           {appt.loyaltyPointsUsed ? (
             <div className="space-y-2 md:col-span-2">
@@ -763,13 +780,66 @@ export default function AdminAppointmentDetail() {
             </div>
           ) : null}
         </div>
+        <div className="space-y-3 rounded-xl border p-3">
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={isFree}
+              onChange={(e) => {
+                const next = e.target.checked;
+                if (next && (appt.payments ?? []).length > 0) {
+                  toast.error("Wizyta ma już płatność — usuń ją przed oznaczeniem zabiegu jako nieodpłatnego.");
+                  return;
+                }
+                setIsFree(next);
+                // Po odznaczeniu wraca cena standardowa.
+                if (!next && appt.freeReason) setPriceFinal(priceEstimate);
+              }}
+              className="h-4 w-4 rounded border-zinc-300 accent-emerald-600"
+            />
+            Zabieg nieodpłatny / rozliczony poza systemem
+          </label>
+          {isFree ? (
+            <>
+              <div className="flex flex-wrap gap-3">
+                <Select value={freeReason} onValueChange={setFreeReason}>
+                  <SelectTrigger className="w-44" aria-label="Powód">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FREE_REASONS.map((reason) => (
+                      <SelectItem key={reason} value={reason}>
+                        {capitalize(FREE_REASON_LABELS[reason])}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  value={freeNote}
+                  onChange={(e) => setFreeNote(e.target.value)}
+                  maxLength={300}
+                  placeholder={freeReason === "OTHER" ? "Opisz powód (wymagane)" : "Opis (opcjonalnie)"}
+                  aria-label="Opis powodu"
+                  className="min-w-0 flex-1"
+                />
+              </div>
+              <p className="text-xs text-zinc-500">
+                Cena 0 zł, bez płatności i bez wynagrodzenia dla specjalisty. Zużycie preparatów zapisuje się normalnie.
+              </p>
+            </>
+          ) : null}
+        </div>
         <Button onClick={save} disabled={status === "AWAITING"}>
           Zapisz
         </Button>
-        <div className="text-xs text-zinc-500">
-          Płatności: {formatPLNFromGrosze(paymentsSum)} • Pozostało do zapłaty:{" "}
-          {formatPLNFromGrosze(paymentRemaining)}
-        </div>
+        {appt.freeReason ? (
+          <div className="text-xs font-medium text-emerald-700 dark:text-emerald-300">{freeVisitLabel(appt)}</div>
+        ) : (
+          <div className="text-xs text-zinc-500">
+            Płatności: {formatPLNFromGrosze(paymentsSum)} • Pozostało do zapłaty:{" "}
+            {formatPLNFromGrosze(paymentRemaining)}
+          </div>
+        )}
       </Card>
 
       <Card className="space-y-3 p-4">
@@ -1019,7 +1089,7 @@ export default function AdminAppointmentDetail() {
         </div>
       </Card>
 
-      <Card className="space-y-4 p-4">
+      <Card className={"space-y-4 p-4 " + (isFree ? "hidden" : "")}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="font-medium">Płatności</div>
           <span className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs text-zinc-600 dark:bg-white/10 dark:text-zinc-300">

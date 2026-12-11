@@ -77,7 +77,8 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
   const plans: Plan[] = [];
   for (const item of items) {
     const appt = byId.get(item.appointmentId)!;
-    const newPrice = item.priceFinal;
+    // Zabieg nieodpłatny zostaje przy 0 zł.
+    const newPrice = appt.freeReason ? undefined : item.priceFinal;
     const effective = {
       priceFinal: newPrice ?? appt.priceFinal,
       priceEstimate: appt.priceEstimate,

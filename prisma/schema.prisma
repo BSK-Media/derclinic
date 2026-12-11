@@ -675,6 +675,10 @@ model Appointment {
   service           Service @relation(fields: [serviceId], references: [id], onDelete: Restrict)
   customServiceName String?
 
+  // Zabieg nieodpłatny / rozliczony poza systemem (FAMILY, BARTER, OTHER); null = zwykła wizyta.
+  freeReason String?
+  freeNote   String?
+
   startsAt DateTime
   endsAt   DateTime
 

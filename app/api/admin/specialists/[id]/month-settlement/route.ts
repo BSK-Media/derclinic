@@ -1,3 +1,4 @@
+import { specialistPayout } from "@/lib/free-visit";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -35,6 +36,7 @@ async function standardFigures(specialistId: string, month: string, scope: { loc
       operatingCostAtUse: true,
       service: { select: { operatingCost: true } },
       priceFinal: true,
+      freeReason: true,
       priceEstimate: true,
       consumptions: { select: { quantity: true, purchasePriceAtUse: true, salePriceAtUse: true, product: { select: { purchasePrice: true, salePrice: true } } } },
     },
@@ -48,7 +50,7 @@ async function standardFigures(specialistId: string, month: string, scope: { loc
     const price = a.priceFinal ?? a.priceEstimate ?? 0;
     revenue += price;
     materialCost += material;
-    payout += Math.round(((price - material) * timeline.at(a.serviceId, a.startsAt)) / 100);
+    payout += specialistPayout(a, price - material, timeline.at(a.serviceId, a.startsAt));
   }
   return { appointments: appointments.length, revenue, materialCost, payout };
 }

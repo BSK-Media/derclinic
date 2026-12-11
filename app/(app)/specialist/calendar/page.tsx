@@ -1,3 +1,4 @@
+import { specialistPayout } from "@/lib/free-visit";
 import { loadPercentOverrides } from "@/lib/payout-percent";
 import { settlementConsumptionCost } from "@/lib/material-cost";
 import { visitOperatingCost } from "@/lib/operating-cost";
@@ -291,6 +292,7 @@ export default async function SpecialistHome() {
         operatingCostAtUse: true,
         service: { select: { operatingCost: true } },
         priceFinal: true,
+        freeReason: true,
         priceEstimate: true,
         consumptions: {
           where: { status: "APPLIED" },
@@ -385,7 +387,7 @@ export default async function SpecialistHome() {
     const revenue = appointment.priceFinal ?? appointment.priceEstimate ?? 0;
     const materials = appointment.consumptions.reduce((materialSum, consumption) => materialSum + settlementConsumptionCost(consumption), 0) + visitOperatingCost(appointment);
     const percent = percentTimeline.at(appointment.serviceId, appointment.startsAt);
-    return sum + Math.round(((revenue - materials) * percent) / 100);
+    return sum + specialistPayout(appointment, revenue - materials, percent);
   }, 0);
 
   const nearestAppointment = upcomingAppointments[0] ?? null;

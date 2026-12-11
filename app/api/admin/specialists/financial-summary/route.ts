@@ -1,3 +1,4 @@
+import { specialistPayout } from "@/lib/free-visit";
 import { effectivePercent, loadPercentOverrides } from "@/lib/payout-percent";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
@@ -54,6 +55,7 @@ export async function GET(req: Request) {
       service: { select: { operatingCost: true } },
       priceEstimate: true,
       priceFinal: true,
+      freeReason: true,
       consumptions: {
         select: {
           quantity: true,
@@ -94,8 +96,10 @@ export async function GET(req: Request) {
         startsAt: appointment.startsAt,
         revenue: appointmentRevenue,
         materialCost: appointmentMaterials,
-        payout: Math.round(
-          ((appointmentRevenue - appointmentMaterials) * timeline.at(appointment.serviceId, appointment.startsAt)) / 100,
+        payout: specialistPayout(
+          appointment,
+          appointmentRevenue - appointmentMaterials,
+          timeline.at(appointment.serviceId, appointment.startsAt),
         ),
       });
     }

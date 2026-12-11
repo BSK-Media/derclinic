@@ -12,6 +12,7 @@ import {
 import { PATIENT_PUBLIC_SELECT } from "@/lib/patient-select";
 import { bookingWarnings, FREEING_STATUSES, roomOptions } from "@/lib/rooms-server";
 import { z } from "zod";
+import { FREE_REASONS } from "@/lib/free-visit";
 import { prisma } from "@/lib/db";
 import {
   requireAuth,
@@ -189,6 +190,11 @@ export async function GET(_req: Request, props: { params: Promise<{ id: string }
 const PatchSchema = z.object({
   status: z.enum(["SCHEDULED", "COMPLETED", "CANCELED", "NO_SHOW"]).optional(),
   priceFinal: z.number().int().optional().nullable(),
+  // Zabieg nieodpłatny (null = cofnięcie oznaczenia).
+  free: z
+    .object({ reason: z.enum(FREE_REASONS), note: z.string().trim().max(300).optional().default("") })
+    .nullable()
+    .optional(),
   priceEstimate: z.number().int().optional().nullable(),
   note: z.string().optional().or(z.literal("")),
   startsAt: z.string().datetime({ offset: true }).optional(),
@@ -234,6 +240,9 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
       priceFinal: true,
       priceEstimate: true,
       note: true,
+      freeReason: true,
+      freeNote: true,
+      _count: { select: { payments: true } },
       deletedAt: true,
       roomId: true,
       roomManual: true,
@@ -269,6 +278,15 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
       );
     }
   }
+
+  const free = parsed.data.free;
+  if (free && existing._count.payments > 0) {
+    return NextResponse.json({ ok: false, message: "Wizyta ma już płatność — usuń ją przed oznaczeniem zabiegu jako nieodpłatnego." }, { status: 400 });
+  }
+  if (free?.reason === "OTHER" && free.note.length < 3) {
+    return NextResponse.json({ ok: false, message: "Opisz krótko powód nieodpłatnego zabiegu." }, { status: 400 });
+  }
+  const staysFree = free === undefined ? Boolean(existing.freeReason) : free !== null;
 
   // Zmiana usługi — tylko gdy wizyta ma status Zaplanowana
   let serviceChange: { serviceId: string; price: number | null } | null = null;
@@ -385,10 +403,10 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
             rejectionReason: null,
           }
         : {}),
-      priceFinal:
-        parsed.data.priceFinal === undefined
-          ? undefined
-          : parsed.data.priceFinal,
+      // Zabieg nieodpłatny ma zawsze cenę 0 zł.
+      priceFinal: staysFree ? 0 : parsed.data.priceFinal,
+      freeReason: free === undefined ? undefined : (free?.reason ?? null),
+      freeNote: free === undefined ? undefined : free?.note || null,
       priceEstimate:
         !isAdminLike(user!.role) || parsed.data.priceEstimate === undefined
           ? undefined

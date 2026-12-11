@@ -1,5 +1,6 @@
 import { APPOINTMENT_STATUS_LABELS } from "@/lib/appointment-status";
 import { formatPLNFromGrosze } from "@/lib/money";
+import { FREE_REASON_LABELS } from "@/lib/free-visit";
 import { clip, formatWarsaw, type FieldChange } from "@/lib/audit-format";
 
 // Pola wizyty, których zmiana trafia do dziennika jako "przed → po".
@@ -12,6 +13,7 @@ export const APPOINTMENT_AUDIT_FIELDS = [
   "endsAt",
   "specialistId",
   "serviceId",
+  "freeReason",
 ] as const;
 
 export type AppointmentSnapshot = {
@@ -23,6 +25,7 @@ export type AppointmentSnapshot = {
   endsAt: Date;
   specialistId: string;
   serviceId: string;
+  freeReason?: string | null;
 };
 
 /** Wycina z rekordu wizyty tylko pola, które porównujemy w dzienniku. */
@@ -36,6 +39,7 @@ export function appointmentSnapshot(a: AppointmentSnapshot): Record<string, unkn
     endsAt: a.endsAt,
     specialistId: a.specialistId,
     serviceId: a.serviceId,
+    freeReason: a.freeReason ?? null,
   };
 }
 
@@ -69,6 +73,10 @@ export function describeAppointmentChanges(changes: Record<string, FieldChange> 
   if (changes.priceFinal) parts.push(`cena końcowa: ${money(changes.priceFinal.from)} → ${money(changes.priceFinal.to)}`);
   if (changes.priceEstimate) {
     parts.push(`cena standardowa: ${money(changes.priceEstimate.from)} → ${money(changes.priceEstimate.to)}`);
+  }
+  if (changes.freeReason) {
+    const reason = changes.freeReason.to as string | null;
+    parts.push(reason ? `zabieg nieodpłatny (${FREE_REASON_LABELS[reason] ?? reason})` : "cofnięto oznaczenie „nieodpłatny”");
   }
   if (changes.specialistId) parts.push("zmieniono specjalistę");
   if (changes.serviceId) parts.push("zmieniono zabieg");

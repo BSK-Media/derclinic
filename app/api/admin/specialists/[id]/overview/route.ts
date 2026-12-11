@@ -1,3 +1,4 @@
+import { specialistPayout } from "@/lib/free-visit";
 import { effectivePercent, loadPercentOverrides } from "@/lib/payout-percent";
 import { settlementConsumptionCost } from "@/lib/material-cost";
 import { visitOperatingCost } from "@/lib/operating-cost";
@@ -73,7 +74,7 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
     const base = revenue - materialCost - operatingCost;
     const applied = timeline.explain(a.serviceId, a.startsAt);
     const rowPercent = applied.percent;
-    const payout = Math.round((base * rowPercent) / 100);
+    const payout = specialistPayout(a, base, rowPercent);
 
     return {
       id: a.id,

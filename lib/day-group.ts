@@ -42,6 +42,7 @@ export async function loadDayGroup(appointmentId: string, scope: { locationId?: 
       status: true,
       approvalStatus: true,
       priceFinal: true,
+      freeReason: true,
       priceEstimate: true,
       customServiceName: true,
       service: { select: { name: true, price: true } },

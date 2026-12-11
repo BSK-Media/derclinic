@@ -3,6 +3,7 @@
 import useSWR from "swr";
 import { InvoiceRequestBadge } from "@/components/invoice-request-badge";
 import * as React from "react";
+import { freeVisitLabel } from "@/lib/free-visit";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -843,7 +844,7 @@ export default function AdminVisitsPage({
                         ) : null}
                       </td>
                       <td className="p-3">
-                        {formatPLNFromGrosze(a.priceFinal ?? a.priceEstimate)}
+                        {freeVisitLabel(a) ?? formatPLNFromGrosze(a.priceFinal ?? a.priceEstimate)}
                       </td>
                       <td className="p-3 text-right">
                         <DropdownMenu>

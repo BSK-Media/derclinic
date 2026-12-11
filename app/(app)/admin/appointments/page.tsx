@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/select";
 import { formatPLNFromGrosze, parsePLNToGrosze } from "@/lib/money";
 import { appointmentStatusLabel } from "@/lib/appointment-status";
+import { freeVisitLabel } from "@/lib/free-visit";
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json());
 
@@ -45,6 +46,8 @@ type Appointment = {
   priceEstimate?: number | null;
   priceFinal?: number | null;
   customServiceName?: string | null;
+  freeReason?: string | null;
+  freeNote?: string | null;
   patient: Patient;
   specialist: Specialist;
   service: Service;
@@ -306,7 +309,7 @@ export default function AdminAppointmentsPage() {
                         </span>
                       ) : null}
                     </td>
-                    <td className="p-3">{formatPLNFromGrosze(a.priceFinal ?? a.priceEstimate)}</td>
+                    <td className="p-3">{freeVisitLabel(a) ?? formatPLNFromGrosze(a.priceFinal ?? a.priceEstimate)}</td>
                     <td className="p-3 text-right">
                       <div className="flex items-center justify-end gap-3">
                         {a.status === "COMPLETED" && a.approvalStatus === "PENDING" ? (

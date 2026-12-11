@@ -1,3 +1,4 @@
+import { specialistPayout } from "@/lib/free-visit";
 import { loadPercentOverrides } from "@/lib/payout-percent";
 import { settlementConsumptionCost } from "@/lib/material-cost";
 import { visitOperatingCost } from "@/lib/operating-cost";
@@ -61,8 +62,8 @@ export async function GET(req: Request) {
         startsAt: a.startsAt,
         revenue: price,
         materialCost: cost,
-        payout: Math.round((price * percentOf(a)) / 100),
-        payoutFromProfit: Math.round(((price - cost) * percentOf(a)) / 100),
+        payout: specialistPayout(a, price, percentOf(a)),
+        payoutFromProfit: specialistPayout(a, price - cost, percentOf(a)),
       };
     });
     // Rozliczenie niestandardowe za ten miesiąc (jeśli jest) zastępuje wartości policzone z wizyt.
