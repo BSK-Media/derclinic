@@ -273,10 +273,10 @@ export function AppointmentCalendar({
   const [mode, setMode] = React.useState<CalendarViewMode>("day");
   // Filtr „Pracujący tego dnia": w widoku dnia pokazuje kolumny tylko tych specjalistów, którzy
   // w wybranym dniu pracują (grafik, dni niestandardowe, całodniowe wolne). Wybór jest zapamiętywany.
-  const [onlyWorking, setOnlyWorking] = React.useState(false);
+  const [onlyWorking, setOnlyWorking] = React.useState(true);
   React.useEffect(() => {
     try {
-      if (window.localStorage.getItem("calendar.onlyWorking") === "1") setOnlyWorking(true);
+      if (window.localStorage.getItem("calendar.onlyWorking") === "0") setOnlyWorking(false);
     } catch {
       /* brak dostępu do pamięci przeglądarki */
     }
@@ -975,7 +975,15 @@ export function AppointmentCalendar({
 
   function renderSpecialistDayGrid(day: Date) {
     const columnSpecialists = onlyWorking
-      ? specialists.filter((specialist) => specialistWorkRange(specialist, day) !== null)
+      ? specialists.filter(
+          (specialist) =>
+            specialistWorkRange(specialist, day) !== null ||
+            // Wizyta poza grafikiem nie może zniknąć z kalendarza.
+            appointments.some(
+              (appointment) =>
+                appointment.specialist?.id === specialist.id && sameDay(new Date(appointment.startsAt), day),
+            ),
+        )
       : specialists;
     const hiddenCount = specialists.length - columnSpecialists.length;
     if (columnSpecialists.length === 0) {
@@ -993,17 +1001,18 @@ export function AppointmentCalendar({
     const nowVisible = nowOffset >= 0 && nowOffset <= gridHeight;
 
     return (
-      <div className="overflow-auto">
+      // Ograniczona wysokość: nazwiska zostają na górze, a poziomy suwak jest zawsze pod ręką.
+      <div className="max-h-[max(420px,calc(100dvh-14rem))] overflow-auto">
         {onlyWorking && hiddenCount > 0 ? (
           <div className="border-b bg-zinc-50 px-3 py-1.5 text-xs text-zinc-500 dark:bg-white/5">
             Ukryto {hiddenCount} {hiddenCount === 1 ? "specjalistę" : "specjalistów"}, którzy tego dnia nie pracują.
           </div>
         ) : null}
-        <div style={{ minWidth: Math.max(760, columnSpecialists.length * 220 + 58) }}>
+        <div style={{ minWidth: columnSpecialists.length * 140 + 58 }}>
           <div
             className="sticky top-0 z-30 grid border-b bg-white dark:bg-zinc-950"
             style={{
-              gridTemplateColumns: `58px repeat(${columnSpecialists.length}, minmax(210px, 1fr))`,
+              gridTemplateColumns: `58px repeat(${columnSpecialists.length}, minmax(140px, 1fr))`,
             }}
           >
             <div className="sticky left-0 z-40 border-r bg-white shadow-[4px_0_8px_-8px_rgba(0,0,0,0.45)] dark:bg-zinc-950" />
@@ -1012,9 +1021,9 @@ export function AppointmentCalendar({
               return (
                 <div
                   key={specialist.id}
-                  className="border-r px-3 py-3 text-center last:border-r-0"
+                  className="min-w-0 border-r px-2 py-3 text-center last:border-r-0"
                 >
-                  <div className="truncate text-sm font-semibold">
+                  <div className="line-clamp-2 break-words text-sm font-semibold leading-tight">
                     {specialist.name}
                   </div>
                   <div
@@ -1034,7 +1043,7 @@ export function AppointmentCalendar({
           <div
             className="grid"
             style={{
-              gridTemplateColumns: `58px repeat(${columnSpecialists.length}, minmax(210px, 1fr))`,
+              gridTemplateColumns: `58px repeat(${columnSpecialists.length}, minmax(140px, 1fr))`,
             }}
           >
             <div
