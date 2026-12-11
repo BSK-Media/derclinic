@@ -320,3 +320,120 @@ export function PastVisits() {
     </div>
   );
 }
+
+/**
+ * "Przyszłe wizyty": zaplanowane wizyty, które się jeszcze nie zaczęły, dzień po dniu od najbliższego,
+ * w każdym dniu podzielone na pracowników.
+ */
+export function UpcomingVisits() {
+  const [now] = React.useState(() => new Date());
+  const today = React.useMemo(() => warsawParts(now), [now]);
+  const [from, setFrom] = React.useState(() => dateKeyOf(today));
+  const [to, setTo] = React.useState(() => dateKeyOf(warsawParts(warsawDayStart(today, 365))));
+
+  const range = React.useMemo(() => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return null;
+    return { from: warsawDayStart(parseDateKey(from)).toISOString(), to: warsawDayStart(parseDateKey(to), 1).toISOString() };
+  }, [from, to]);
+  const { data, isLoading } = useSWR(
+    range ? `/api/admin/appointments?from=${range.from}&to=${range.to}` : null,
+    fetcher,
+    { refreshInterval: 60_000 },
+  );
+
+  const visits = React.useMemo(
+    () =>
+      ((data?.appointments ?? []) as VisitRow[]).filter(
+        (visit) =>
+          visit.patient?.name !== RESERVATION_MARKER &&
+          visit.service?.name !== RESERVATION_MARKER &&
+          // Rezerwacje czasu API zwraca pod nazwą „REZERWACJA”.
+          visit.service?.name !== "REZERWACJA" &&
+          visit.status === "SCHEDULED" &&
+          new Date(visit.startsAt).getTime() > now.getTime(),
+      ),
+    [data, now],
+  );
+
+  const days = React.useMemo(() => {
+    const map = new Map<string, VisitRow[]>();
+    for (const visit of visits) {
+      const key = dateKeyOf(warsawParts(new Date(visit.startsAt)));
+      map.set(key, [...(map.get(key) ?? []), visit]);
+    }
+    return [...map.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, dayVisits]) => ({
+        key,
+        label: capitalizeFirst(
+          new Date(`${key}T12:00:00Z`).toLocaleDateString("pl-PL", {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          }),
+        ),
+        groups: groupBySpecialist(dayVisits.sort((a, b) => a.startsAt.localeCompare(b.startsAt))),
+        count: dayVisits.length,
+      }));
+  }, [visits]);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Przyszłe wizyty</h1>
+          <p className="text-sm text-zinc-500">
+            {!isLoading ? `${visits.length} ${visits.length === 1 ? "wizyta" : "wizyt"}` : "Ładowanie…"}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-end gap-3 text-sm">
+          <label className="space-y-1">
+            <span className="block text-xs text-zinc-500">Od</span>
+            <input
+              type="date"
+              value={from}
+              min={dateKeyOf(today)}
+              max={to}
+              onChange={(e) => setFrom(e.target.value)}
+              className="h-10 rounded-xl border bg-white px-3 dark:bg-zinc-950"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="block text-xs text-zinc-500">Do</span>
+            <input
+              type="date"
+              value={to}
+              min={from}
+              onChange={(e) => setTo(e.target.value)}
+              className="h-10 rounded-xl border bg-white px-3 dark:bg-zinc-950"
+            />
+          </label>
+        </div>
+      </div>
+
+      {!isLoading && visits.length === 0 ? (
+        <div className="rounded-2xl border bg-white p-6 text-center text-sm text-zinc-500 shadow-sm dark:bg-zinc-950">
+          Brak zaplanowanych wizyt w wybranym okresie.
+        </div>
+      ) : null}
+
+      {days.map((day) => (
+        <section key={day.key} className="space-y-3">
+          <h2 className="flex items-baseline gap-2 text-lg font-semibold">
+            {day.label}
+            <span className="text-xs font-normal text-zinc-500">
+              {day.count} {day.count === 1 ? "wizyta" : "wizyt"}
+            </span>
+          </h2>
+          {day.groups.map((group) => (
+            <div key={group.name} className="space-y-2">
+              <h3 className="text-sm font-medium text-zinc-600 dark:text-zinc-300">{group.name}</h3>
+              <VisitList visits={group.visits} now={now} hrefBase="/admin/appointments" />
+            </div>
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+}

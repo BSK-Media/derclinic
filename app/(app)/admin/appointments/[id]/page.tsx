@@ -20,7 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatPLNFromGrosze, parsePLNToGrosze } from "@/lib/money";
-import { appointmentStatusLabel, effectiveAppointmentStatus, isAppointmentEnded } from "@/lib/appointment-status";
+import { appointmentStatusLabel, effectiveAppointmentStatus } from "@/lib/appointment-status";
 import { ApprovalBadge, RejectReasonDialog } from "@/components/appointment-approval";
 import { AppointmentPhotos } from "@/components/appointment-photos";
 import { DayVisitsPayment } from "@/components/day-visits-payment";
@@ -102,7 +102,8 @@ export default function AdminAppointmentDetail() {
   const needsConsumptionReview = Boolean(
     appt &&
       data?.viewerRole !== "SPECIALIST" &&
-      isAppointmentEnded(appt) &&
+      // Pytamy dopiero po oznaczeniu „Zakończona” — wcześniej wizyta mogła się nie odbyć.
+      appt.status === "COMPLETED" &&
       !appt.consumptionConfirmedAt &&
       (appt.consumptions ?? []).length === 0,
   );
