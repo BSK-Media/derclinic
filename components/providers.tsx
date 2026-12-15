@@ -21,7 +21,7 @@ export function Providers({ children, nonce }: { children: React.ReactNode; nonc
       <AuthProvider>
         <ThemeProvider
           attribute="class"
-          defaultTheme="system"
+          defaultTheme="light"
           enableSystem
           forcedTheme={lightOnly ? "light" : undefined}
           nonce={nonce}
