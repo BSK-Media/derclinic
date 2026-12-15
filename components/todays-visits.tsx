@@ -204,7 +204,7 @@ export function TodaysVisits({ mode }: { mode: "own" | "grouped" }) {
 }
 
 /**
- * "Przeszłe wizyty": wizyty, które już się odbyły (start przed chwilą obecną), dzień po dniu
+ * "Historia wizyt": wizyty, które już się odbyły (start przed chwilą obecną), dzień po dniu
  * od najnowszego, w każdym dniu podzielone na pracowników — jak "Dzisiejsze wizyty".
  */
 export function PastVisits() {
@@ -268,7 +268,7 @@ export function PastVisits() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Przeszłe wizyty</h1>
+          <h1 className="text-2xl font-semibold">Historia wizyt</h1>
           <p className="text-sm text-zinc-500">
             {!isLoading ? `${visits.length} ${visits.length === 1 ? "wizyta" : "wizyt"}` : "Ładowanie…"}
             {missingCount > 0 ? ` · bez zużycia preparatów: ${missingCount}` : ""}
@@ -330,7 +330,7 @@ export function PastVisits() {
 }
 
 /**
- * "Przyszłe wizyty": zaplanowane wizyty, które się jeszcze nie zaczęły, dzień po dniu od najbliższego,
+ * "Nadchodzące wizyty": zaplanowane wizyty, które się jeszcze nie zaczęły, dzień po dniu od najbliższego,
  * w każdym dniu podzielone na pracowników.
  */
 export function UpcomingVisits() {
@@ -390,7 +390,7 @@ export function UpcomingVisits() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Przyszłe wizyty</h1>
+          <h1 className="text-2xl font-semibold">Nadchodzące wizyty</h1>
           <p className="text-sm text-zinc-500">
             {!isLoading ? `${visits.length} ${visits.length === 1 ? "wizyta" : "wizyt"}` : "Ładowanie…"}
           </p>

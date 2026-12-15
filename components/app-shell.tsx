@@ -169,8 +169,8 @@ const NAV: NavItem[] = [
     icon: Calendar,
     children: [
       { label: "Dzisiejsze wizyty", permission: "today", icon: CalendarClock },
-      { label: "Przyszłe wizyty", permission: "appointments", icon: CalendarArrowUp, href: "/admin/visits/upcoming", staffOnly: true },
-      { label: "Przeszłe wizyty", permission: "appointments", icon: History, href: "/admin/visits/past", staffOnly: true },
+      { label: "Nadchodzące wizyty", permission: "appointments", icon: CalendarArrowUp, href: "/admin/visits/upcoming", staffOnly: true },
+      { label: "Historia wizyt", permission: "appointments", icon: History, href: "/admin/visits/past", staffOnly: true },
     ],
   },
   { label: "Gabinety", permission: "rooms", icon: DoorOpen },
