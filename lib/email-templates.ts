@@ -89,6 +89,8 @@ function layout(input: {
   paragraphs: string[];
   rows?: Row[];
   button?: { label: string; url: string };
+  // Drugi przycisk obok głównego (w wersji tekstowej — osobna linia).
+  secondaryButton?: { label: string; url: string };
   callout?: { title: string; text: string; button?: { label: string; url: string } };
   footnote?: string;
 }): { html: string; text: string } {
@@ -107,8 +109,11 @@ function layout(input: {
         )
         .join("")}</table>`
     : "";
+  const secondaryHtml = input.secondaryButton
+    ? `<a href="${escapeHtml(input.secondaryButton.url)}" style="display:inline-block;margin:0 0 8px 8px;background:#ffffff;color:${ACCENT};text-decoration:none;font-weight:600;font-size:14px;padding:10px 20px;border:2px solid ${ACCENT};border-radius:10px;">${escapeHtml(input.secondaryButton.label)}</a>`
+    : "";
   const buttonHtml = input.button
-    ? `<p style="margin:24px 0;"><a href="${escapeHtml(input.button.url)}" style="display:inline-block;background:${ACCENT};color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:10px;">${escapeHtml(input.button.label)}</a></p>`
+    ? `<p style="margin:24px 0;"><a href="${escapeHtml(input.button.url)}" style="display:inline-block;margin:0 0 8px 0;background:${ACCENT};color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:10px;">${escapeHtml(input.button.label)}</a>${secondaryHtml}</p>`
     : "";
   const footnoteHtml = input.footnote
     ? `<p style="margin:16px 0 0;color:#71717a;font-size:13px;line-height:1.5;">${escapeHtml(input.footnote)}</p>`
@@ -150,6 +155,7 @@ ${footnoteHtml}
         ]
       : []),
     ...(input.button ? ["", `${input.button.label}: ${input.button.url}`] : []),
+    ...(input.secondaryButton ? [`${input.secondaryButton.label}: ${input.secondaryButton.url}`] : []),
     ...(input.footnote ? ["", input.footnote] : []),
     "",
     `Wiadomość wysłana automatycznie przez system ${BRAND}.`,
@@ -217,6 +223,7 @@ export function appointmentCanceledEmail(data: AppointmentEmailData, baseUrl: st
       paragraphs: [greeting(data.patientName), "Informujemy, że poniższa wizyta została odwołana:"],
       rows: appointmentRows(data),
       button: { label: "Umów nowy termin", url: `${baseUrl}/book` },
+      secondaryButton: panelButton(baseUrl),
       footnote: "Jeśli to pomyłka albo chcesz ustalić inny termin, skontaktuj się z nami.",
     }),
   };
