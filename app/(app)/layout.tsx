@@ -13,8 +13,8 @@ export const metadata: Metadata = {
     title: "DerClinic Panel",
   },
   icons: {
-    icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
-    apple: [{ url: "/icons/apple-touch-icon.png" }],
+    icon: [{ url: "/icons/icon-admin-192.png", sizes: "192x192", type: "image/png" }],
+    apple: [{ url: "/icons/apple-touch-icon-admin.png" }],
   },
 };
 
