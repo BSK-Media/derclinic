@@ -436,6 +436,21 @@ export function passwordResetEmail(data: { patientName: string; resetUrl: string
   };
 }
 
+export function linkVisitsCodeEmail(data: { patientName: string; code: string }): EmailContent {
+  return {
+    subject: `Kod do połączenia wizyt z kontem — ${BRAND}`,
+    ...layout({
+      heading: "Połącz wcześniejsze wizyty z kontem",
+      paragraphs: [
+        greeting(data.patientName),
+        `Twój kod: ${data.code}`,
+        "Wpisz go w aplikacji, w zakładce „Wizyty”. Kod jest ważny przez 12 godzin.",
+      ],
+      footnote: "Jeśli to nie Ty prosiłaś/eś o połączenie wizyt, zignoruj tę wiadomość — nic się nie zmieni.",
+    }),
+  };
+}
+
 export function staffPasswordResetEmail(data: { name: string; login: string; resetUrl: string }): EmailContent {
   return {
     subject: `Reset hasła do panelu — ${BRAND}`,

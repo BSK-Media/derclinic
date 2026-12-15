@@ -28,6 +28,7 @@ import { appointmentStatusLabel } from "@/lib/appointment-status";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LogoutButton } from "./LogoutButton";
+import { LinkVisitsCard } from "./LinkVisitsCard";
 import { InstallAppButton } from "@/components/install-app";
 import { DataExportCard } from "./DataExportCard";
 import { DeleteAccountCard } from "./DeleteAccountCard";
@@ -1151,7 +1152,10 @@ export function PatientDashboard({
             <div>
               <h1 className="mb-5 text-xl font-bold text-zinc-900 sm:text-2xl">Nadchodzące wizyty</h1>
               {upcoming.length === 0 ? (
-                <EmptyState text="Brak zaplanowanych wizyt." />
+                <>
+                  <EmptyState text="Brak zaplanowanych wizyt." />
+                  <LinkVisitsCard compact />
+                </>
               ) : (
                 <div className="space-y-3">
                   {upcoming.map((appt) => (
@@ -1248,6 +1252,7 @@ export function PatientDashboard({
                     ) : null}
                   </div>
                   ) : null}
+                  <LinkVisitsCard />
                   <DataExportCard />
                   <DeleteAccountCard hasPassword={Boolean(profile.hasPassword)} />
                 </div>

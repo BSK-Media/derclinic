@@ -274,12 +274,28 @@ model Patient {
   consentDocuments               PatientConsentDocument[]
   sessions                       PatientSession[]
   pushSubscriptions              PushSubscription[]
+  linkCode                       PatientLinkCode?
 
   @@index([nameHash])
   @@index([emailHash])
   @@index([phoneHash])
   @@index([locationId])
   @@index([passwordResetTokenHash])
+}
+
+// Kod z e-maila do połączenia konta z wcześniejszymi kartami gościa (jeden aktywny na konto).
+model PatientLinkCode {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  patientId String  @unique
+  patient   Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  codeHash        String
+  expiresAt       DateTime
+  attempts        Int      @default(0)
+  // Karty gościa, na których adresy wysłano kod — tylko te zostaną scalone.
+  guestPatientIds String[]
 }
 
 model Location {
