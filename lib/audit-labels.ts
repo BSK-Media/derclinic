@@ -48,6 +48,8 @@ export const AUDIT_ENTITY_LABELS: Record<string, string> = {
   Payment: "Płatność",
   Consumption: "Zużycie preparatu",
   Patient: "Pacjent",
+  PatientBookingBlock: "Blokada rezerwacji online",
+  BookingBlockSettings: "Ustawienia blokady rezerwacji online",
   PatientData: "Kopia danych pacjenta",
   Maintenance: "Sprzątanie danych",
   ImageConsent: "Zgoda na wizerunek",

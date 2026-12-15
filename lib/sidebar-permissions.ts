@@ -161,7 +161,8 @@ export function sidebarPermissionForPath(pathname: string): SidebarPermission | 
   if (
     path.startsWith("/admin/patients") ||
     path.startsWith("/admin/new-patients") ||
-    path.startsWith("/api/admin/patients")
+    path.startsWith("/api/admin/patients") ||
+    path.startsWith("/api/admin/booking-blocks")
   ) {
     return "patients";
   }
@@ -225,7 +226,12 @@ export function sidebarPermissionForPath(pathname: string): SidebarPermission | 
   if (path.startsWith("/chat") || path.startsWith("/api/chat")) return "chat";
   if (path.startsWith("/admin/vouchers") || path.startsWith("/api/admin/vouchers")) return "vouchers";
   if (path.startsWith("/admin/packages") || path.startsWith("/api/admin/packages")) return "packages";
-  if (path.startsWith("/admin/settings") || path.startsWith("/admin/profile")) {
+  if (
+    path.startsWith("/admin/settings") ||
+    path.startsWith("/admin/profile") ||
+    path.startsWith("/api/admin/settings/booking-blocks") ||
+    path.startsWith("/api/admin/settings/location-phones")
+  ) {
     return "settings";
   }
   if (path === "/admin") return "dashboard";

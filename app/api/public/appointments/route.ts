@@ -5,6 +5,8 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { appBaseUrl, notifyAppointmentBooked } from "@/lib/email-notifications";
 import { getPatientAuth } from "@/lib/patient-auth";
+import { findActiveBookingBlock, receptionPhoneFor } from "@/lib/booking-block";
+import { NEUTRAL_BLOCK_MESSAGE, NEUTRAL_BLOCK_TITLE } from "@/lib/booking-block-rules";
 import { validatePassword } from "@/lib/password-policy";
 import { consentToken } from "@/lib/consent-link";
 import { generatePaymentReference } from "@/lib/payment-request";
@@ -103,6 +105,26 @@ export async function POST(req: Request) {
   // Jeśli klient jest zalogowany do panelu pacjenta (ciasteczko sesji), wizytę
   // przypisujemy do jego istniejącego konta — bez zakładania hasła.
   const patientAuth = await getPatientAuth();
+
+  // Blokada samodzielnej rezerwacji online (decyzja personelu): neutralny komunikat i telefon do recepcji.
+  const blocked = await findActiveBookingBlock({
+    patientId: patientAuth?.id,
+    phone: normalizePhone(body.phone),
+    email: body.email,
+    locationId: body.locationId,
+  });
+  if (blocked) {
+    return NextResponse.json(
+      {
+        ok: false,
+        blocked: true,
+        title: NEUTRAL_BLOCK_TITLE,
+        message: NEUTRAL_BLOCK_MESSAGE,
+        phone: await receptionPhoneFor(body.locationId),
+      },
+      { status: 403 },
+    );
+  }
 
   if (body.password && !patientAuth) {
     const passwordIssue = validatePassword(body.password, {

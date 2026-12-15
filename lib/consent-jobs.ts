@@ -82,6 +82,17 @@ async function cancelExpired(now: Date, baseUrl: string) {
     if (updated.count === 0) continue;
     canceled += 1;
 
+    await prisma.appointmentChangeEvent.create({
+      data: {
+        patientId: appointment.patientId,
+        appointmentId: appointment.id,
+        type: "CANCELED",
+        initiator: "CLINIC",
+        originalStartsAt: appointment.startsAt,
+        minutesBefore: Math.round((appointment.startsAt.getTime() - now.getTime()) / 60_000),
+      },
+    });
+
     await logAudit({
       actor: { type: "SYSTEM", name: "Harmonogram" },
       action: "UPDATE",

@@ -13,6 +13,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireAuth, requireRole, requireStrictRole } from "@/lib/api-helpers";
 import { logAudit, diffFields, formatWarsaw } from "@/lib/audit";
+import { trackAppointmentUpdate } from "@/lib/booking-block";
 import {
   APPOINTMENT_AUDIT_FIELDS,
   appointmentSnapshot,
@@ -78,6 +79,7 @@ const PatchSchema = z
     note: z.string().optional().or(z.literal("")),
     startsAt: z.string().datetime({ offset: true }).optional(),
     endsAt: z.string().datetime({ offset: true }).optional(),
+    changeInitiator: z.enum(["PATIENT", "CLINIC"]).optional(),
   })
   .strict();
 
@@ -97,6 +99,7 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
     where: user!.role === "ADMIN" ? { id: params.id } : { id: params.id, locationId: user!.locationId },
     select: {
       id: true,
+      patientId: true,
       specialistId: true,
       serviceId: true,
       startsAt: true,
@@ -180,6 +183,13 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
       changes,
       approvalReset: changes?.status ? true : undefined,
     },
+  });
+
+  await trackAppointmentUpdate({
+    before: existing,
+    after: appt,
+    initiator: parsed.data.changeInitiator,
+    actorId: user!.id,
   });
 
   // E-mail do klienta: odwołanie albo zmiana terminu (po odpowiedzi).

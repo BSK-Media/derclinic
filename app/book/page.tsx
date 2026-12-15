@@ -214,6 +214,8 @@ export default function PublicBookingPage() {
   const [passwordConfirm, setPasswordConfirm] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState("");
+  // Rezerwacja online zablokowana przez personel — pokazujemy neutralny komunikat z telefonem do recepcji.
+  const [blockedPhone, setBlockedPhone] = React.useState<string | null>(null);
   const [confirmedAt, setConfirmedAt] = React.useState<string | null>(null);
   const [accountCreated, setAccountCreated] = React.useState(false);
   // Prośba o konto przy rezerwacji, ale logowanie tym hasłem się nie udało —
@@ -732,6 +734,11 @@ export default function PublicBookingPage() {
         }),
       });
       const result = await response.json().catch(() => ({}));
+      if (result?.blocked) {
+        setSubmitError("");
+        setBlockedPhone(String(result.phone || ""));
+        return;
+      }
       if (!response.ok || !result?.ok) {
         setSubmitError(result?.message || "Nie udało się zapisać wizyty. Spróbuj ponownie.");
         return;
@@ -1711,6 +1718,20 @@ export default function PublicBookingPage() {
             </span>
           </label>
 
+          {blockedPhone !== null ? (
+            <div className="mt-3 rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm text-zinc-800 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-zinc-100">
+              <div className="font-semibold">Rezerwacja telefoniczna</div>
+              <p className="mt-1">
+                W celu umówienia kolejnej wizyty prosimy o bezpośredni kontakt z recepcją DerClinic. Pomożemy Ci znaleźć dogodny termin.
+              </p>
+              <a
+                href={`tel:+48${blockedPhone.replace(/\D/g, "").replace(/^48/, "")}`}
+                className="mt-3 inline-flex items-center rounded-xl bg-violet-600 px-4 py-2 font-semibold text-white hover:bg-violet-700"
+              >
+                Zadzwoń do recepcji · {blockedPhone}
+              </a>
+            </div>
+          ) : null}
           {submitError ? <div className="mt-3 text-sm text-red-600">{submitError}</div> : null}
 
           <button

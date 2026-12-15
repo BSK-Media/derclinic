@@ -204,6 +204,8 @@ model User {
 }
 
 model Patient {
+  changeEvents  AppointmentChangeEvent[]
+  bookingBlocks PatientBookingBlock[]
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -299,6 +301,8 @@ model PatientLinkCode {
 }
 
 model Location {
+  // Telefon recepcji — pokazywany pacjentowi, gdy rezerwacja online jest zablokowana.
+  phone String?
   id        String   @id
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -667,6 +671,7 @@ model ProductLot {
 }
 
 model Appointment {
+  changeEvents AppointmentChangeEvent[]
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1805,4 +1810,90 @@ model SpecialistMonthSettlement {
 
   @@unique([specialistId, month])
   @@index([month])
+}
+
+enum AppointmentChangeType {
+  CANCELED
+  RESCHEDULED
+}
+
+enum ChangeInitiator {
+  PATIENT
+  CLINIC
+}
+
+enum BookingBlockStatus {
+  PROPOSED
+  ACTIVE
+  DISMISSED
+  LIFTED
+}
+
+// Odwołanie albo przełożenie wizyty — z czyjej inicjatywy i ile czasu przed terminem.
+model AppointmentChangeEvent {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  patientId     String
+  patient       Patient     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  appointmentId String
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+
+  type             AppointmentChangeType
+  initiator        ChangeInitiator
+  originalStartsAt DateTime
+  newStartsAt      DateTime?
+  // Ile minut przed pierwotnym terminem dokonano zmiany (ujemne = po terminie).
+  minutesBefore    Int
+  actorId          String?
+
+  @@index([patientId, createdAt])
+  @@index([appointmentId])
+}
+
+// Jeden wiersz ustawień (id "booking-block"): progi, po których system proponuje blokadę rezerwacji online.
+model BookingBlockSettings {
+  id        String   @id
+  updatedAt DateTime @updatedAt
+
+  enabled Boolean @default(true)
+  // 0 = ten próg jest wyłączony.
+  newCancel  Int @default(2)
+  newResched Int @default(3)
+  newNoShow  Int @default(1)
+  retCancel  Int @default(3)
+  retResched Int @default(4)
+  retNoShow  Int @default(2)
+  windowMonthsNew       Int @default(12)
+  windowMonthsReturning Int @default(12)
+  // ALL = wszystkie odwołania; LATE = tylko odwołane na mniej niż lateHours godzin przed terminem.
+  cancelCountMode String @default("ALL")
+  lateHours       Int    @default(24)
+}
+
+// Propozycja i decyzja o blokadzie samodzielnej rezerwacji online dla pacjenta.
+model PatientBookingBlock {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  patientId String
+  patient   Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  status    BookingBlockStatus
+
+  reason   String
+  // Liczby, które wywołały propozycję (odwołania, przełożenia, nieobecności, okno).
+  triggers Json?
+
+  decidedAt   DateTime?
+  decidedById String?
+  startsAt    DateTime?
+  // null = do odwołania.
+  endsAt      DateTime?
+  note        String?
+
+  liftedAt   DateTime?
+  liftedById String?
+
+  @@index([patientId, status])
+  @@index([status])
 }

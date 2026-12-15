@@ -30,7 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatPLNFromGrosze } from "@/lib/money";
-import { useConfirm } from "@/components/confirm-provider";
+import { useAskInitiator, useConfirm } from "@/components/confirm-provider";
 import { RoomField } from "@/components/room-select";
 import { sendBooking } from "@/lib/booking-request";
 import { AdminBookAppointmentDialog } from "@/components/admin-book-appointment-dialog";
@@ -145,6 +145,7 @@ export default function AdminVisitsPage({
   const [reservationNote, setReservationNote] = React.useState("");
   const [savingReservation, setSavingReservation] = React.useState(false);
   const confirm = useConfirm();
+  const askInitiator = useAskInitiator();
   // undefined = gabinet z grafiku, null = bez gabinetu.
   const [reservationRoomId, setReservationRoomId] = React.useState<string | null | undefined>(undefined);
 
@@ -302,10 +303,12 @@ export default function AdminVisitsPage({
   }
 
   async function cancelAppointment(id: string) {
+    const changeInitiator = await askInitiator("cancel");
+    if (!changeInitiator) return;
     const res = await fetch(`/api/admin/appointments/${id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ status: "CANCELED" }),
+      body: JSON.stringify({ status: "CANCELED", changeInitiator }),
     });
     const out = await res.json().catch(() => ({}));
     if (!res.ok || !out?.ok) return;
@@ -388,6 +391,15 @@ export default function AdminVisitsPage({
     endsAt: Date,
     specialistId?: string,
   ) {
+    let changeInitiator: "PATIENT" | "CLINIC" | undefined;
+    if (appointment.status === "SCHEDULED" && new Date(appointment.startsAt).getTime() !== startsAt.getTime()) {
+      const picked = await askInitiator("reschedule");
+      if (!picked) {
+        await mutate();
+        return;
+      }
+      changeInitiator = picked;
+    }
     const previous = appointments;
     mutate(
       {
@@ -412,6 +424,7 @@ export default function AdminVisitsPage({
       startsAt: startsAt.toISOString(),
       endsAt: endsAt.toISOString(),
       specialistId,
+      ...(changeInitiator ? { changeInitiator } : {}),
     });
     if (cancelled) {
       mutate({ ...data, appointments: previous }, false);

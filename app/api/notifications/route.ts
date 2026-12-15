@@ -118,6 +118,22 @@ async function getAdminNotifications(
     href: `/admin/appointments/${change.appointmentId}`,
   }));
 
+  // Propozycje blokad rezerwacji online (limity odwołań / przełożeń / nieobecności) — decyduje pracownik.
+  const blockProposals = await prisma.patientBookingBlock.findMany({
+    where: { status: "PROPOSED", ...(locationId ? { patient: { locationId } } : {}) },
+    orderBy: { createdAt: "desc" },
+    take: NOTIFICATIONS_LIMIT,
+    include: { patient: { select: { id: true, name: true } } },
+  });
+  const blockProposalNotifications: NotificationItem[] = blockProposals.map((proposal) => ({
+    id: `booking-block-${proposal.id}`,
+    kind: "message",
+    title: "Propozycja blokady rezerwacji online",
+    description: `${proposal.patient.name} — ${proposal.reason}`,
+    createdAt: proposal.createdAt,
+    href: `/admin/patients/${proposal.patient.id}`,
+  }));
+
   // Płatności zgłoszone przez klientów (BLIK / przelew) — potwierdzają admin i manager.
   const pendingPayments = paymentsScope
     ? await prisma.paymentRequest.findMany({
@@ -166,7 +182,7 @@ async function getAdminNotifications(
     href: "/admin/logs",
   }));
 
-  return [...alerts, ...requests, ...imageConsentRequests, ...imageConsentChangeNotifications, ...paymentNotifications]
+  return [...alerts, ...requests, ...imageConsentRequests, ...imageConsentChangeNotifications, ...paymentNotifications, ...blockProposalNotifications]
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
     .slice(0, NOTIFICATIONS_LIMIT);
 }

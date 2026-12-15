@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useAskInitiator } from "@/components/confirm-provider";
 import useSWR from "swr";
 import { Input } from "@/components/ui/input";
 import { AppointmentCalendar, startOfGrid } from "@/components/appointment-calendar";
@@ -93,6 +94,7 @@ export default function SpecialistAppointmentsPage({
   const [from, setFrom] = React.useState(() => currentMonthRange().from);
   const [to, setTo] = React.useState(() => currentMonthRange().to);
   const [search, setSearch] = React.useState("");
+  const askInitiator = useAskInitiator();
   const [updatingStatusId, setUpdatingStatusId] = React.useState<string | null>(null);
   const { data, isLoading, mutate } = useSWR(
     view === "calendar"
@@ -125,13 +127,19 @@ export default function SpecialistAppointmentsPage({
 
   async function updateStatus(appointmentId: string, status: string) {
     if (status === "AWAITING") return;
+    let changeInitiator: "PATIENT" | "CLINIC" | undefined;
+    if (status === "CANCELED") {
+      const picked = await askInitiator("cancel");
+      if (!picked) return;
+      changeInitiator = picked;
+    }
 
     setUpdatingStatusId(appointmentId);
     try {
       const response = await fetch(`/api/specialist/appointments/${appointmentId}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, ...(changeInitiator ? { changeInitiator } : {}) }),
       });
       const result = await response.json().catch(() => ({}));
 

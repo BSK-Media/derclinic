@@ -1,5 +1,6 @@
 "use client";
 
+import { BlockProposalsLink } from "@/components/block-proposals-link";
 import useSWR from "swr";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -339,6 +340,7 @@ export default function AdminPatientsPage() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <BlockProposalsLink />
           {isAdmin ? (
             <Link
               href="/admin/patients/dedupe"

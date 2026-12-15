@@ -21,6 +21,7 @@ import {
   scopedLocationWhere,
 } from "@/lib/api-helpers";
 import { logAudit, diffFields, formatWarsaw } from "@/lib/audit";
+import { trackAppointmentUpdate } from "@/lib/booking-block";
 import {
   APPOINTMENT_AUDIT_FIELDS,
   appointmentSnapshot,
@@ -206,6 +207,8 @@ const PatchSchema = z.object({
   roomId: z.string().min(1).nullable().optional(),
   // Personel potwierdził zmianę mimo ostrzeżeń o kolizji.
   force: z.boolean().optional(),
+  // Z czyjej inicjatywy odwołano / przełożono wizytę (domyślnie pacjenta).
+  changeInitiator: z.enum(["PATIENT", "CLINIC"]).optional(),
 });
 
 const DeleteSchema = z.object({
@@ -231,6 +234,7 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
     where: { id: params.id, ...scopedLocationWhere(user!) },
     select: {
       id: true,
+      patientId: true,
       specialistId: true,
       locationId: true,
       serviceId: true,
@@ -456,6 +460,13 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
       // zmiana statusu zeruje decyzję o akceptacji wizyty
       approvalReset: changes?.status ? true : undefined,
     },
+  });
+
+  await trackAppointmentUpdate({
+    before: existing,
+    after: appt,
+    initiator: parsed.data.changeInitiator,
+    actorId: user!.id,
   });
 
   // E-mail do klienta: odwołanie albo zmiana terminu/specjalisty (po odpowiedzi).

@@ -34,6 +34,14 @@ describe("uprawnienie logs (dziennik zdarzeń) — tylko administrator", () => {
     expect(sidebarHref("logs", "ADMIN")).toBe("/admin/logs");
   });
 
+  it("blokady rezerwacji online: API propozycji pod uprawnieniem patients, ustawienia pod settings", () => {
+    expect(sidebarPermissionForPath("/api/admin/booking-blocks/proposals")).toBe("patients");
+    expect(sidebarPermissionForPath("/api/admin/settings/booking-blocks")).toBe("settings");
+    expect(sidebarPermissionForPath("/admin/settings/booking-blocks")).toBe("settings");
+    expect(sidebarPermissionForPath("/api/admin/settings/location-phones")).toBe("settings");
+    expect(sidebarPermissionForPath("/admin/patients/block-proposals")).toBe("patients");
+  });
+
   it("pracownik bez uprawnienia nie ma logs jako pierwszej strony docelowej", () => {
     // Zostają sekcje nadawane każdej recepcji (specjaliści, czat…), a nie dziennik zdarzeń.
     expect(firstAllowedSidebarHref("RECEPTION", ["logs"])).toBe("/admin/specialists");

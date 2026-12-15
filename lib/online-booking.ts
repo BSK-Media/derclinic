@@ -53,7 +53,7 @@ export function normalizePhone(value: string) {
 // drugi, osierocony rekord Patient z tymi samymi danymi kontaktowymi.
 // Najpierw szukamy po telefonie (silniejszy identyfikator — używany też do
 // logowania), a dopiero gdy nic nie znajdziemy, po e-mailu.
-async function findExistingPatient(
+export async function findExistingPatient(
   tx: Prisma.TransactionClient,
   normalizedPhone: string,
   normalizedEmail: string | null,

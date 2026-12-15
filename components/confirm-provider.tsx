@@ -25,6 +25,11 @@ type ConfirmFn = (options: string | ConfirmOptions) => Promise<boolean>;
 
 const ConfirmContext = React.createContext<ConfirmFn | null>(null);
 
+// Pytanie „z czyjej inicjatywy?” przy odwołaniu / przełożeniu wizyty: null = personel zrezygnował.
+export type ChangeInitiatorChoice = "PATIENT" | "CLINIC";
+export type AskInitiatorFn = (kind: "cancel" | "reschedule") => Promise<ChangeInitiatorChoice | null>;
+const InitiatorContext = React.createContext<AskInitiatorFn | null>(null);
+
 type Pending = ConfirmOptions & { resolve: (value: boolean) => void };
 
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
@@ -42,6 +47,24 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const [initiatorPending, setInitiatorPending] = React.useState<{
+    kind: "cancel" | "reschedule";
+    resolve: (value: ChangeInitiatorChoice | null) => void;
+  } | null>(null);
+  const initiatorRef = React.useRef(initiatorPending);
+  initiatorRef.current = initiatorPending;
+  const askInitiator = React.useCallback<AskInitiatorFn>((kind) => {
+    return new Promise<ChangeInitiatorChoice | null>((resolve) => {
+      initiatorRef.current?.resolve(null);
+      setInitiatorPending({ kind, resolve });
+    });
+  }, []);
+  function closeInitiator(result: ChangeInitiatorChoice | null) {
+    const current = initiatorRef.current;
+    setInitiatorPending(null);
+    current?.resolve(result);
+  }
+
   function close(result: boolean) {
     const current = pendingRef.current;
     setPending(null);
@@ -50,6 +73,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <ConfirmContext.Provider value={confirm}>
+      <InitiatorContext.Provider value={askInitiator}>
       {children}
       <Dialog open={pending !== null} onOpenChange={(open) => (!open ? close(false) : undefined)}>
         <DialogContent className="max-w-md">
@@ -71,6 +95,30 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog open={initiatorPending !== null} onOpenChange={(open) => (!open ? closeInitiator(null) : undefined)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {initiatorPending?.kind === "reschedule" ? "Kto zainicjował przełożenie wizyty?" : "Kto zainicjował odwołanie wizyty?"}
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-zinc-600 dark:text-zinc-300">
+            Zmiana z inicjatywy pacjenta wlicza się do jego statystyk odwołań i przełożeń. Zmiana z inicjatywy kliniki nie jest wliczana.
+          </p>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button variant="outline" onClick={() => closeInitiator(null)}>
+              Anuluj
+            </Button>
+            <Button variant="outline" onClick={() => closeInitiator("CLINIC")}>
+              Klinika
+            </Button>
+            <Button onClick={() => closeInitiator("PATIENT")} autoFocus>
+              Pacjent
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      </InitiatorContext.Provider>
     </ConfirmContext.Provider>
   );
 }
@@ -78,5 +126,11 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
 export function useConfirm(): ConfirmFn {
   const ctx = React.useContext(ConfirmContext);
   if (!ctx) throw new Error("useConfirm must be used within ConfirmProvider");
+  return ctx;
+}
+
+export function useAskInitiator(): AskInitiatorFn {
+  const ctx = React.useContext(InitiatorContext);
+  if (!ctx) throw new Error("useAskInitiator must be used within ConfirmProvider");
   return ctx;
 }

@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
+import { useAskInitiator } from "@/components/confirm-provider";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -54,6 +55,7 @@ export default function SpecialistAppointmentDetail() {
   const appt = data?.appointment;
 
   const [clock, setClock] = useState(() => new Date());
+  const askInitiator = useAskInitiator();
   const [status, setStatus] = useState<string>("SCHEDULED");
   const [note, setNote] = useState<string>("");
   const [startsAt, setStartsAt] = useState<string>("");
@@ -104,11 +106,21 @@ export default function SpecialistAppointmentDetail() {
     if (status === "AWAITING") {
       return toast.error("Wybierz status: Zakończona, Odwołana albo Nieobecność pacjenta.");
     }
+    let changeInitiator: "PATIENT" | "CLINIC" | undefined;
+    const cancelling = status === "CANCELED" && appt.status !== "CANCELED";
+    const rescheduling =
+      appt.status === "SCHEDULED" && new Date(startsAt).getTime() !== new Date(appt.startsAt).getTime();
+    if (cancelling || rescheduling) {
+      const picked = await askInitiator(cancelling ? "cancel" : "reschedule");
+      if (!picked) return;
+      changeInitiator = picked;
+    }
     const res = await fetch(`/api/specialist/appointments/${id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         status,
+        ...(changeInitiator ? { changeInitiator } : {}),
         note,
         startsAt: new Date(startsAt).toISOString(),
         endsAt: new Date(endsAt).toISOString(),

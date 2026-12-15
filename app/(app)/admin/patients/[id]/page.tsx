@@ -7,6 +7,8 @@ import { PatientStatistics } from "@/components/patient-statistics";
 import { RfmBadge } from "@/components/rfm-panel";
 import { PatientBenefits } from "@/components/patient-benefits";
 import { PatientHistoryTabs } from "@/components/patient-history-tabs";
+import { PatientReliability } from "@/components/patient-reliability";
+import { PatientBookingBlock } from "@/components/patient-booking-block";
 import { PatientConsents } from "@/components/patient-consents";
 import { PatientMarketingConsent } from "@/components/patient-marketing-consent";
 import { getEffectiveAuth } from "@/lib/effective-auth";
@@ -72,6 +74,11 @@ export default async function AdminPatientDetailPage(props: { params: Promise<{ 
         <PatientBenefits patientId={patient.id} />
         <PatientStatistics patientId={patient.id} showSpending={isAdmin} />
       </PatientDetailsForm>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <PatientBookingBlock patientId={patient.id} />
+        <PatientReliability patientId={patient.id} />
+      </div>
 
       <PatientHistoryTabs
         appointments={appts.map((appointment) => ({

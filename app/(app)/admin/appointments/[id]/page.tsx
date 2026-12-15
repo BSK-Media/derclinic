@@ -2,7 +2,7 @@
 
 import { SuggestedLotHint } from "@/components/suggested-lot-hint";
 import { NoteHistory } from "@/components/note-history";
-import { useConfirm } from "@/components/confirm-provider";
+import { useAskInitiator, useConfirm } from "@/components/confirm-provider";
 import useSWR from "swr";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
@@ -56,6 +56,7 @@ const PAYMENT_METHOD_LABELS: Record<string, string> = {
 
 export default function AdminAppointmentDetail() {
   const confirm = useConfirm();
+  const askInitiator = useAskInitiator();
   const params = useParams<{ id: string }>();
   const id = params.id;
 
@@ -223,8 +224,15 @@ export default function AdminAppointmentDetail() {
     if (status === "AWAITING") {
       return toast.error("Wybierz status: Zakończona, Odwołana albo Nieobecność pacjenta.");
     }
+    let changeInitiator: "PATIENT" | "CLINIC" | undefined;
+    if (status === "CANCELED" && appt.status !== "CANCELED") {
+      const picked = await askInitiator("cancel");
+      if (!picked) return;
+      changeInitiator = picked;
+    }
     const { res, out, cancelled } = await sendBooking(confirm, `/api/admin/appointments/${id}`, "PATCH", {
       status,
+      ...(changeInitiator ? { changeInitiator } : {}),
       priceFinal: isFree ? 0 : priceFinal ? parsePLNToGrosze(priceFinal) : null,
       ...(isFree
         ? { free: { reason: freeReason, note: freeNote.trim() } }
