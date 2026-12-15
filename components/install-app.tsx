@@ -154,7 +154,7 @@ function InstallInstructions({ ctx, onCopyLink }: { ctx: InstallContext; onCopyL
         ) : (
           "Przewiń listę i wybierz "
         )}
-        <strong>„Do ekranu początkowego”</strong>{" "}
+        <strong>„Do ekranu początkowego”</strong> / <strong>„Do ekranu głównego”</strong>{" "}
         <PlusSquare className="mx-0.5 inline h-4 w-4 align-text-bottom" />.
       </Step>
       <Step n={3}>

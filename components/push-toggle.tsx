@@ -179,7 +179,7 @@ export function usePushToggle(audience: Audience) {
 const STATE_TEXT: Record<Exclude<State, "loading" | "on" | "off">, string> = {
   unsupported: "Ta przeglądarka nie obsługuje powiadomień push.",
   "ios-install":
-    "Na iPhonie powiadomienia działają po dodaniu aplikacji do ekranu głównego: w Safari wybierz Udostępnij → „Do ekranu początkowego”, a potem otwórz aplikację z ikony.",
+    "Na iPhonie powiadomienia działają po dodaniu aplikacji do ekranu głównego: w Safari wybierz Udostępnij → „Do ekranu początkowego” / „Do ekranu głównego”, a potem otwórz aplikację z ikony.",
   denied:
     "Powiadomienia są zablokowane w ustawieniach przeglądarki lub telefonu dla tej strony. Odblokuj je tam, a potem wróć tutaj.",
 };
